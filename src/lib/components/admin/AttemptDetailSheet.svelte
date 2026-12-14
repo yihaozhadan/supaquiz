@@ -5,7 +5,7 @@
 	import QuestionMedia from '$lib/components/QuestionMedia.svelte';
 	import { Check, X, Clock, User, Mail, Trophy } from 'lucide-svelte';
 
-	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb';
+	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb' | 'ordering';
 
 	interface QuestionOption {
 		id?: string;
@@ -90,13 +90,14 @@
 
 	function formatAnswer(question: DetailQuestion, answer: unknown): string {
 		if (answer == null || answer === '') return '—';
-		if (question.type === 'mcq_multi') {
+		if (question.type === 'mcq_multi' || question.type === 'ordering') {
 			const ids = Array.isArray(answer) ? answer : [answer];
+			const separator = question.type === 'ordering' ? ' → ' : ', ';
 			return (
 				ids
 					.map((id) => optionText(question.options, id))
 					.filter(Boolean)
-					.join(', ') || '—'
+					.join(separator) || '—'
 			);
 		}
 		if (question.type === 'mcq_single') {
@@ -108,13 +109,14 @@
 	function formatCorrect(question: DetailQuestion): string {
 		const correct = question.correctAnswer;
 		if (correct == null) return '—';
-		if (question.type === 'mcq_multi') {
+		if (question.type === 'mcq_multi' || question.type === 'ordering') {
 			const ids = Array.isArray(correct) ? correct : [correct];
+			const separator = question.type === 'ordering' ? ' → ' : ', ';
 			return (
 				ids
 					.map((id) => optionText(question.options, id))
 					.filter(Boolean)
-					.join(', ') || '—'
+					.join(separator) || '—'
 			);
 		}
 		if (question.type === 'mcq_single') {
@@ -135,6 +137,11 @@
 		}
 		if (question.type === 'mcq_single') {
 			return String(answer) === String(correct);
+		}
+		if (question.type === 'ordering') {
+			const a = Array.isArray(answer) ? answer.map(String) : [];
+			const c = Array.isArray(correct) ? correct.map(String) : [];
+			return a.length === c.length && a.every((v, i) => v === c[i]);
 		}
 		if (question.type === 'mcq_multi') {
 			const a = Array.isArray(answer) ? [...answer].map(String).sort() : [String(answer)];

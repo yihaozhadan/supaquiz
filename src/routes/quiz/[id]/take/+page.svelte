@@ -4,7 +4,16 @@
 	import { Input } from '$lib/components/ui/input';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import QuestionMedia from '$lib/components/QuestionMedia.svelte';
-	import { ChevronLeft, ChevronRight, Clock, Eye, Loader2 } from 'lucide-svelte';
+	import {
+		ChevronDown,
+		ChevronLeft,
+		ChevronRight,
+		ChevronUp,
+		Clock,
+		Eye,
+		GripVertical,
+		Loader2
+	} from 'lucide-svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -70,6 +79,81 @@
 		{ id: 'true', text: 'True' },
 		{ id: 'false', text: 'False' }
 	];
+
+	type OrderingQuestion = (typeof data.questions)[number];
+
+	function orderingOptionIds(question: OrderingQuestion): string[] {
+		return (question.options ?? [])
+			.map((option) => option.id)
+			.filter((id): id is string => typeof id === 'string' && id.length > 0);
+	}
+
+	function validOrderingAnswer(question: OrderingQuestion, value: unknown): value is string[] {
+		if (!Array.isArray(value)) return false;
+		const optionIds = orderingOptionIds(question);
+		if (value.length !== optionIds.length) return false;
+		return (
+			value.every((id) => typeof id === 'string' && optionIds.includes(id)) &&
+			optionIds.every((id) => value.includes(id))
+		);
+	}
+
+	function initializeOrderingAnswers() {
+		for (const question of data.questions) {
+			if (question.type === 'ordering' && !validOrderingAnswer(question, answers[question.id])) {
+				answers[question.id] = orderingOptionIds(question);
+			}
+		}
+	}
+	initializeOrderingAnswers();
+
+	function getOrderingIds(question: OrderingQuestion): string[] {
+		const value = answers[question.id];
+		return validOrderingAnswer(question, value) ? [...value] : orderingOptionIds(question);
+	}
+
+	function getOrderingItems(question: OrderingQuestion) {
+		const byId = new Map(
+			(question.options ?? [])
+				.filter((option) => typeof option.id === 'string')
+				.map((option) => [option.id as string, option])
+		);
+		return getOrderingIds(question)
+			.map((id) => byId.get(id))
+			.filter((option): option is NonNullable<typeof option> => Boolean(option));
+	}
+
+	function moveOrderingItem(question: OrderingQuestion, index: number, direction: 'up' | 'down') {
+		const ids = getOrderingIds(question);
+		const target = direction === 'up' ? index - 1 : index + 1;
+		if (target < 0 || target >= ids.length) return;
+		[ids[index], ids[target]] = [ids[target], ids[index]];
+		answers[question.id] = ids;
+	}
+
+	function moveOrderingItemTo(question: OrderingQuestion, fromIndex: number, toIndex: number) {
+		const ids = getOrderingIds(question);
+		if (fromIndex === toIndex || fromIndex < 0 || fromIndex >= ids.length) return;
+		const [moved] = ids.splice(fromIndex, 1);
+		ids.splice(Math.max(0, Math.min(toIndex, ids.length)), 0, moved);
+		answers[question.id] = ids;
+	}
+
+	let draggedOrderingItem = $state<{ questionId: string; index: number } | null>(null);
+
+	function handleOrderingDragStart(question: OrderingQuestion, index: number, event: DragEvent) {
+		draggedOrderingItem = { questionId: question.id, index };
+		event.dataTransfer?.setData('text/plain', String(index));
+		if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+	}
+
+	function handleOrderingDrop(question: OrderingQuestion, targetIndex: number, event: DragEvent) {
+		event.preventDefault();
+		if (draggedOrderingItem?.questionId === question.id) {
+			moveOrderingItemTo(question, draggedOrderingItem.index, targetIndex);
+		}
+		draggedOrderingItem = null;
+	}
 
 	function goNext() {
 		if (currentIndex < totalQuestions - 1) currentIndex += 1;
@@ -182,6 +266,65 @@
 						<span>{option.text}</span>
 					</label>
 				{/each}
+			</div>
+		{:else if question.type === 'ordering'}
+			<div class="space-y-3">
+				<p class="text-sm text-muted-foreground">
+					Drag items into the correct sequence, or use the up and down buttons.
+				</p>
+				<ol class="space-y-2" aria-label="Items to arrange in order">
+					{#each getOrderingItems(question) as option, index (option.id)}
+						<li
+							draggable="true"
+							ondragstart={(e) => handleOrderingDragStart(question, index, e)}
+							ondragover={(e) => {
+								if (draggedOrderingItem?.questionId === question.id) e.preventDefault();
+							}}
+							ondrop={(e) => handleOrderingDrop(question, index, e)}
+							ondragend={() => (draggedOrderingItem = null)}
+							class="flex min-h-11 items-center gap-2 rounded-md border border-border bg-background px-3 py-2 transition-colors {draggedOrderingItem?.questionId ===
+								question.id && draggedOrderingItem.index === index
+								? 'opacity-50'
+								: 'hover:border-primary/40 hover:bg-muted/40'}"
+						>
+							<GripVertical
+								class="size-4 shrink-0 cursor-grab text-muted-foreground"
+								aria-hidden="true"
+							/>
+							<span
+								class="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-muted-foreground"
+								aria-hidden="true"
+							>
+								{index + 1}
+							</span>
+							<span class="min-w-0 flex-1 text-sm leading-snug">{option.text}</span>
+							<div class="flex shrink-0 items-center gap-1">
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon-sm"
+									disabled={index === 0}
+									onclick={() => moveOrderingItem(question, index, 'up')}
+									aria-label={`Move ${option.text} up`}
+									class="cursor-pointer"
+								>
+									<ChevronUp class="size-4" />
+								</Button>
+								<Button
+									type="button"
+									variant="ghost"
+									size="icon-sm"
+									disabled={index === getOrderingItems(question).length - 1}
+									onclick={() => moveOrderingItem(question, index, 'down')}
+									aria-label={`Move ${option.text} down`}
+									class="cursor-pointer"
+								>
+									<ChevronDown class="size-4" />
+								</Button>
+							</div>
+						</li>
+					{/each}
+				</ol>
 			</div>
 		{:else if question.type === 'fitb'}
 			<Input

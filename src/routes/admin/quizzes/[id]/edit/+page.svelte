@@ -498,7 +498,8 @@
 		mcq_single: { label: 'Single Choice', variant: 'default' },
 		mcq_multi: { label: 'Multiple Choice', variant: 'secondary' },
 		true_false: { label: 'True/False', variant: 'outline' },
-		fitb: { label: 'Fill in the Blank', variant: 'default' }
+		fitb: { label: 'Fill in the Blank', variant: 'default' },
+		ordering: { label: 'Ordering', variant: 'secondary' }
 	};
 
 	function handleDeleteClick(q: { id: string; text: string }) {
@@ -777,20 +778,13 @@
 				</CardHeader>
 				<CardContent class="space-y-3">
 					{#each quiz.groups ?? [] as group (group.id)}
-						<form
-							method="POST"
-							action="?/updateGroup"
-							use:enhance={() => {
-								return async ({ update }) => {
-									await update();
-								};
-							}}
+						<div
 							class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-3"
 						>
-							<input type="hidden" name="id" value={group.id} />
 							<Input
 								type="text"
 								name="name"
+								form="update-group-{group.id}"
 								value={group.name}
 								required
 								class="min-w-40 flex-1"
@@ -800,6 +794,7 @@
 								<Input
 									type="number"
 									name="pickCount"
+									form="update-group-{group.id}"
 									min="1"
 									max={groupQuestionCounts[group.id] ?? undefined}
 									value={group.pickCount ?? ''}
@@ -812,9 +807,12 @@
 								</span>
 							</div>
 							<div class="ml-auto flex items-center gap-1">
-								<Button type="submit" variant="ghost" size="sm">Save</Button>
+								<Button type="submit" form="update-group-{group.id}" variant="ghost" size="sm"
+									>Save</Button
+								>
 								<Button
 									type="submit"
+									form="update-group-{group.id}"
 									formaction="?/deleteGroup"
 									variant="ghost"
 									size="icon-sm"
@@ -828,27 +826,18 @@
 									<span class="sr-only">Delete group</span>
 								</Button>
 							</div>
-						</form>
+						</div>
 					{:else}
 						<p class="text-sm text-muted-foreground">
 							No groups yet. Create one to organize questions or serve random subsets.
 						</p>
 					{/each}
 					<Separator />
-					<form
-						method="POST"
-						action="?/createGroup"
-						use:enhance={() => {
-							return async ({ update }) => {
-								await update();
-							};
-						}}
-						class="flex flex-wrap items-center gap-2"
-					>
-						<input type="hidden" name="quizId" value={quiz.id} />
+					<div class="flex flex-wrap items-center gap-2">
 						<Input
 							type="text"
 							name="name"
+							form="create-group-form"
 							placeholder="New group name (e.g. Geography)"
 							required
 							class="min-w-40 flex-1"
@@ -857,6 +846,7 @@
 						<Input
 							type="number"
 							name="pickCount"
+							form="create-group-form"
 							min="1"
 							placeholder="Pick all"
 							class="w-28"
@@ -864,6 +854,7 @@
 						/>
 						<Button
 							type="submit"
+							form="create-group-form"
 							variant="outline"
 							size="sm"
 							disabled={(quiz.groups?.length ?? 0) >= MAX_QUESTION_GROUPS_PER_QUIZ}
@@ -871,7 +862,7 @@
 							<Plus class="size-4" />
 							Add Group
 						</Button>
-					</form>
+					</div>
 					{#if (quiz.groups?.length ?? 0) >= MAX_QUESTION_GROUPS_PER_QUIZ}
 						<p class="text-xs text-muted-foreground">
 							Group limit reached — a quiz can have at most {MAX_QUESTION_GROUPS_PER_QUIZ} groups.
@@ -1258,6 +1249,33 @@
 	</div>
 </form>
 
+{#each quiz.groups ?? [] as group (group.id)}
+	<form
+		id="update-group-{group.id}"
+		method="POST"
+		action="?/updateGroup"
+		use:enhance={() => {
+			return async ({ update }) => {
+				await update();
+			};
+		}}
+	>
+		<input type="hidden" name="id" value={group.id} />
+	</form>
+{/each}
+<form
+	id="create-group-form"
+	method="POST"
+	action="?/createGroup"
+	use:enhance={() => {
+		return async ({ update }) => {
+			await update();
+		};
+	}}
+>
+	<input type="hidden" name="quizId" value={quiz.id} />
+</form>
+
 {#snippet questionRow(
 	q: QuizQuestion,
 	itemIndex: number,
@@ -1267,8 +1285,7 @@
 	{@const flatIndex = flatIndexById[q.id] ?? 0}
 	{@const prevSlot = flatQuestionSlots[flatIndex - 1]}
 	{@const nextSlot = flatQuestionSlots[flatIndex + 1]}
-	{@const canMoveUp =
-		memberIndex == null ? prevSlot?.memberIndex === null : memberIndex > 0}
+	{@const canMoveUp = memberIndex == null ? prevSlot?.memberIndex === null : memberIndex > 0}
 	{@const canMoveDown =
 		memberIndex == null ? nextSlot?.memberIndex === null : memberIndex < (groupSize ?? 0) - 1}
 	<div

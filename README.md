@@ -6,7 +6,7 @@ A lightweight, self-hostable open-source quiz platform. Create, publish, and tak
 
 ### Quiz Builder
 
-- Create quizzes with multiple question types: Multiple Choice (single/multiple answers), True/False, Fill-in-the-Blank
+- Create quizzes with multiple question types: Multiple Choice (single/multiple answers), True/False, Fill-in-the-Blank, Ordering
 - Optional password protection per quiz
 - Custom participant intake forms (text, email, number, and select fields)
 - Question shuffling and randomization

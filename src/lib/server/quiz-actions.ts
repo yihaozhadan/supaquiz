@@ -16,11 +16,11 @@ import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '$lib/const
 
 /**
  * Normalize the correctAnswer form field into the shape expected by the
- * grading logic: mcq_multi keeps the full array of option ids, while
- * mcq_single/true_false/fitb store a single string value.
+ * grading logic: mcq_multi and ordering keep the full array of option ids,
+ * while mcq_single/true_false/fitb store a single string value.
  */
 function parseCorrectAnswer(type: unknown, raw: string): string | string[] {
-	if (type === 'mcq_multi') {
+	if (type === 'mcq_multi' || type === 'ordering') {
 		return JSON.parse(raw);
 	}
 	if (type === 'mcq_single') {
@@ -30,15 +30,15 @@ function parseCorrectAnswer(type: unknown, raw: string): string | string[] {
 	return raw;
 }
 
-type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb';
+type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb' | 'ordering';
 
 /**
  * Tolerate old data where `correct_answer` was double-encoded as a JSON string.
  * Returns the canonical shape: a string for single-value answers, an array for
- * mcq_multi, and a string for true_false/fitb.
+ * mcq_multi/ordering, and a string for true_false/fitb.
  */
 export function normalizeCorrectAnswer(type: string, value: unknown): string | string[] {
-	if (value == null) return type === 'mcq_multi' ? [] : '';
+	if (value == null) return type === 'mcq_multi' || type === 'ordering' ? [] : '';
 
 	let parsed = value;
 
@@ -60,7 +60,7 @@ export function normalizeCorrectAnswer(type: string, value: unknown): string | s
 		}
 	}
 
-	if (type === ('mcq_multi' as QuestionType)) {
+	if (type === ('mcq_multi' as QuestionType) || type === ('ordering' as QuestionType)) {
 		return Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
 	}
 	if (type === ('mcq_single' as QuestionType)) {

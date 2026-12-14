@@ -3,7 +3,7 @@
  * Kept free of DB/IO concerns so it can be unit tested in isolation.
  */
 
-export type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb';
+export type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb' | 'ordering';
 
 export interface GradableQuestion {
 	id: string;
@@ -21,6 +21,8 @@ function normalizeText(value: string): string {
  * - mcq_single / true_false: correctAnswer is a single option id/value (string).
  * - mcq_multi: correctAnswer is an array of option ids/values; the given answer
  *   must match the same set exactly.
+ * - ordering: correctAnswer is an array of option ids in the correct sequence;
+ *   the given answer must match that sequence exactly (all-or-nothing).
  * - fitb: correctAnswer is a string compared case-insensitively after trimming.
  */
 export function gradeAnswer(question: GradableQuestion, answer: unknown): boolean {
@@ -37,6 +39,11 @@ export function gradeAnswer(question: GradableQuestion, answer: unknown): boolea
 			if (answer.length !== correct.length) return false;
 			const answerSet = new Set(answer);
 			return correct.every((c) => answerSet.has(c));
+		}
+		case 'ordering': {
+			if (!Array.isArray(answer) || !Array.isArray(question.correctAnswer)) return false;
+			const correct = question.correctAnswer;
+			return answer.length === correct.length && correct.every((c, index) => answer[index] === c);
 		}
 		case 'fitb': {
 			if (typeof answer !== 'string') return false;

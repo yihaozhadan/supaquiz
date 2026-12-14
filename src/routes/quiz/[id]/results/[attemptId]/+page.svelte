@@ -41,6 +41,14 @@
 
 	function isCorrect(question: (typeof data.questions)[number]): boolean {
 		const answer = data.attempt.answers[question.id];
+		if (question.type === 'ordering') {
+			return (
+				Array.isArray(answer) &&
+				Array.isArray(question.correctAnswer) &&
+				answer.length === question.correctAnswer.length &&
+				question.correctAnswer.every((c, index) => (answer as string[])[index] === c)
+			);
+		}
 		if (Array.isArray(question.correctAnswer)) {
 			return (
 				Array.isArray(answer) &&
@@ -56,6 +64,21 @@
 
 	function optionText(question: (typeof data.questions)[number], id: string): string {
 		return question.options?.find((o) => o.id === id)?.text ?? id;
+	}
+
+	function formatAnswer(question: (typeof data.questions)[number], answer: unknown): string {
+		if (answer == null || answer === '') return 'No answer';
+		if (Array.isArray(answer)) {
+			const separator = question.type === 'ordering' ? ' → ' : ', ';
+			return answer.map((id) => optionText(question, String(id))).join(separator) || 'No answer';
+		}
+		if (question.type === 'mcq_single') return optionText(question, String(answer));
+		if (question.type === 'true_false') return String(answer) === 'true' ? 'True' : 'False';
+		return String(answer);
+	}
+
+	function formatCorrectAnswer(question: (typeof data.questions)[number]): string {
+		return formatAnswer(question, question.correctAnswer);
 	}
 </script>
 
@@ -121,12 +144,14 @@
 						<QuestionMedia mediaUrl={question.mediaUrl} />
 						<CodeSnippet code={question.codeSnippet} />
 						<p>
-							<span class="font-medium">Correct answer:</span>
-							{Array.isArray(question.correctAnswer)
-								? question.correctAnswer.map((a) => optionText(question, a)).join(', ')
-								: question.type === 'fitb'
-									? question.correctAnswer
-									: optionText(question, question.correctAnswer)}
+							<span class="font-medium">Your answer:</span>
+							{formatAnswer(question, data.attempt.answers[question.id])}
+						</p>
+						<p>
+							<span class="font-medium">
+								{question.type === 'ordering' ? 'Correct order:' : 'Correct answer:'}
+							</span>
+							{formatCorrectAnswer(question)}
 						</p>
 						{#if question.explanation}
 							<p class="text-muted-foreground">{question.explanation}</p>

@@ -53,7 +53,7 @@ export const questionGroupUpdateSchema = z.object({
 export const questionCreateSchema = z.object({
 	quizId: z.uuid(),
 	groupId: z.uuid().nullable().optional(),
-	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'fitb']),
+	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'fitb', 'ordering']),
 	text: z.string().min(1).max(2000),
 	mediaUrl: z
 		.string()
@@ -82,7 +82,7 @@ export const quizStatusToggleSchema = z.object({
 });
 
 export const quizExportQuestionSchema = z.object({
-	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'fitb']),
+	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'fitb', 'ordering']),
 	text: z.string().min(1).max(2000),
 	mediaUrl: z.string().max(500).nullable().optional(),
 	options: z.array(questionOptionSchema).nullable().optional(),

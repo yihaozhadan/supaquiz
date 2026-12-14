@@ -161,6 +161,62 @@ describe('Quiz Import/Export', () => {
 			expect(insertedQuestions[0]).toMatchObject({ quizId: 'new-quiz-id', text: 'Pick one' });
 		});
 
+		it('imports ordering questions with their sequence intact', async () => {
+			vi.mocked(db.insert).mockImplementation(
+				() =>
+					({
+						values: vi.fn((values: any) => {
+							if (Array.isArray(values)) insertedQuestions.push(...values);
+							else insertedQuizzes.push(values);
+							return {
+								returning: vi
+									.fn()
+									.mockResolvedValue(
+										Array.isArray(values) ? values : [{ ...values, id: 'new-quiz-id' }]
+									)
+							};
+						})
+					}) as any
+			);
+
+			const optionA = '123e4567-e89b-12d3-a456-426614174101';
+			const optionB = '123e4567-e89b-12d3-a456-426614174102';
+			const exportData = {
+				version: 1,
+				quiz: {
+					title: 'Ordering Quiz',
+					description: 'Desc',
+					shuffleQuestions: false,
+					allowBackNavigation: true,
+					revealAnswersAfter: 'immediate',
+					intakeFormSchema: [],
+					isPublic: true,
+					isVisibleAfterExpiry: true
+				},
+				questions: [
+					{
+						type: 'ordering',
+						text: 'Arrange the steps',
+						mediaUrl: null,
+						options: [
+							{ id: optionA, text: 'First', isCorrect: false },
+							{ id: optionB, text: 'Second', isCorrect: false }
+						],
+						correctAnswer: [optionA, optionB],
+						orderIndex: 0
+					}
+				]
+			};
+
+			const result = await importQuiz(JSON.stringify(exportData));
+
+			expect(result.success).toBe(true);
+			expect(insertedQuestions[0]).toMatchObject({
+				type: 'ordering',
+				correctAnswer: [optionA, optionB]
+			});
+		});
+
 		it('warns when a referenced media file is missing', async () => {
 			vi.mocked(copyQuestionMedia).mockResolvedValue(null);
 			vi.mocked(db.insert).mockImplementation(

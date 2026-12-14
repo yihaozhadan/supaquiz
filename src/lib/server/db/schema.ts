@@ -77,7 +77,7 @@ export const question = sqliteTable('question', {
 	/** Null = ungrouped question, always served. */
 	groupId: text('group_id').references(() => questionGroup.id, { onDelete: 'set null' }),
 	type: text('type', {
-		enum: ['mcq_single', 'mcq_multi', 'true_false', 'fitb']
+		enum: ['mcq_single', 'mcq_multi', 'true_false', 'fitb', 'ordering']
 	}).notNull(),
 	text: text('text').notNull(),
 	mediaUrl: text('media_url'),

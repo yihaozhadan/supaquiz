@@ -29,6 +29,14 @@
 	function setSingleCorrect(index: number) {
 		options = options.map((opt, i) => ({ ...opt, isCorrect: i === index }));
 	}
+
+	function moveOption(index: number, direction: 'up' | 'down') {
+		const target = direction === 'up' ? index - 1 : index + 1;
+		if (target < 0 || target >= options.length) return;
+		const next = [...options];
+		[next[index], next[target]] = [next[target], next[index]];
+		options = next;
+	}
 </script>
 
 <div class="mb-6">
@@ -57,6 +65,7 @@
 					<option value="mcq_multi">Multiple Choice (Multiple Answers)</option>
 					<option value="true_false">True/False</option>
 					<option value="fitb">Fill in the Blank</option>
+					<option value="ordering">Ordering</option>
 				</select>
 			</div>
 
@@ -163,6 +172,71 @@
 						name="correctAnswer"
 						value={JSON.stringify(options.filter((o) => o.isCorrect).map((o) => o.id))}
 					/>
+				</div>
+			{:else if questionType === 'ordering'}
+				<div>
+					<span class="mb-2 block text-sm font-medium text-foreground">Items in correct order</span>
+					<div class="space-y-2">
+						{#each options as option, index (option.id)}
+							<div class="flex items-center space-x-2">
+								<span class="w-6 text-center text-sm text-muted-foreground">{index + 1}</span>
+								<input
+									type="text"
+									value={option.text}
+									oninput={(e) =>
+										updateOption(index, 'text', (e.currentTarget as HTMLInputElement).value)}
+									placeholder="Item text"
+									aria-label={`Ordering item ${index + 1}`}
+									class="flex-1 rounded-md border border-border bg-background px-3 py-2 text-foreground shadow-sm focus:border-ring focus:ring-2 focus:ring-ring focus:outline-none sm:text-sm"
+								/>
+								<button
+									type="button"
+									disabled={index === 0}
+									onclick={() => moveOption(index, 'up')}
+									class="text-blue-600 hover:text-blue-800 disabled:opacity-30"
+								>
+									Up
+								</button>
+								<button
+									type="button"
+									disabled={index === options.length - 1}
+									onclick={() => moveOption(index, 'down')}
+									class="text-blue-600 hover:text-blue-800 disabled:opacity-30"
+								>
+									Down
+								</button>
+								{#if options.length > 2}
+									<button
+										type="button"
+										onclick={() => removeOption(index)}
+										class="text-red-600 hover:text-red-800"
+									>
+										Remove
+									</button>
+								{/if}
+							</div>
+						{/each}
+					</div>
+					<button
+						type="button"
+						onclick={addOption}
+						class="mt-2 text-sm font-medium text-blue-600 hover:text-blue-800"
+					>
+						+ Add Item
+					</button>
+					<input
+						type="hidden"
+						name="options"
+						value={JSON.stringify(options.map((o) => ({ ...o, isCorrect: false })))}
+					/>
+					<input
+						type="hidden"
+						name="correctAnswer"
+						value={JSON.stringify(options.map((o) => o.id))}
+					/>
+					<p class="mt-2 text-xs text-muted-foreground">
+						The sequence shown here is the correct answer. Ordering is scored all-or-nothing.
+					</p>
 				</div>
 			{:else if questionType === 'true_false'}
 				<div>

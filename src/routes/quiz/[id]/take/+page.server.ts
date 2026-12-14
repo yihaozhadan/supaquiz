@@ -15,6 +15,40 @@ import { savePreviewAttempt } from '$lib/server/preview-store';
 import { verifySession } from '$lib/server/auth';
 import type { Actions, PageServerLoad } from './$types';
 
+function seededShuffle<T>(items: T[], seed: string): T[] {
+	const result = [...items];
+	let hash = 2166136261;
+	for (let i = 0; i < seed.length; i++) {
+		hash ^= seed.charCodeAt(i);
+		hash = Math.imul(hash, 16777619);
+	}
+	for (let i = result.length - 1; i > 0; i--) {
+		hash = Math.imul(hash ^ (hash >>> 15), 2246822507);
+		hash = Math.imul(hash ^ (hash >>> 13), 3266489909);
+		const random = ((hash ^= hash >>> 16) >>> 0) / 4294967296;
+		const j = Math.floor(random * (i + 1));
+		[result[i], result[j]] = [result[j], result[i]];
+	}
+	return result;
+}
+
+function shuffleOrderingOptions<T extends { id?: string }>(
+	items: T[],
+	seed: string,
+	correctAnswer: unknown
+): T[] {
+	const result = seededShuffle(items, seed);
+	const correctIds = Array.isArray(correctAnswer) ? correctAnswer.map(String) : [];
+	if (
+		result.length > 1 &&
+		correctIds.length === result.length &&
+		result.every((item, index) => item.id === correctIds[index])
+	) {
+		[result[0], result[1]] = [result[1], result[0]];
+	}
+	return result;
+}
+
 export const load: PageServerLoad = async ({ params, cookies, url }) => {
 	const session = await getQuizSession(cookies, params.id);
 	const previewParam = url.searchParams.get('preview') === '1' ? '?preview=1' : '';
@@ -41,17 +75,25 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 		.filter((q): q is NonNullable<typeof q> => Boolean(q))
 		.map((q) => {
 			const normalized = normalizeQuestion(q);
+			const optionItems = normalized.options
+				? (normalized.options as { id?: string; text: string }[]).map((o) => ({
+						id: o.id,
+						text: o.text
+					}))
+				: null;
 			return {
 				id: normalized.id,
 				type: normalized.type,
 				text: normalized.text,
 				mediaUrl: normalized.mediaUrl,
-				options: normalized.options
-					? (normalized.options as { id?: string; text: string }[]).map((o) => ({
-							id: o.id,
-							text: o.text
-						}))
-					: null,
+				options:
+					normalized.type === 'ordering' && optionItems
+						? shuffleOrderingOptions(
+								optionItems,
+								`${session.sessionId ?? session.participantKey}:${normalized.id}`,
+								normalized.correctAnswer
+							)
+						: optionItems,
 				codeSnippet: normalized.codeSnippet
 			};
 		});

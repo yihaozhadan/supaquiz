@@ -29,6 +29,16 @@ describe('gradeAnswer', () => {
 		expect(gradeAnswer(question, '  PARIS  ')).toBe(true);
 		expect(gradeAnswer(question, 'London')).toBe(false);
 	});
+
+	it('grades ordering only when the exact sequence matches', () => {
+		const question = { id: 'q1', type: 'ordering' as const, correctAnswer: ['a', 'b', 'c'] };
+		expect(gradeAnswer(question, ['a', 'b', 'c'])).toBe(true);
+		expect(gradeAnswer(question, ['a', 'c', 'b'])).toBe(false);
+		expect(gradeAnswer(question, ['b', 'a', 'c'])).toBe(false);
+		expect(gradeAnswer(question, ['a', 'b'])).toBe(false);
+		expect(gradeAnswer(question, ['a', 'b', 'c', 'd'])).toBe(false);
+		expect(gradeAnswer(question, 'a,b,c')).toBe(false);
+	});
 });
 
 describe('gradeQuiz', () => {

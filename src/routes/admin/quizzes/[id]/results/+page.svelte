@@ -34,7 +34,7 @@
 		if (form?.success) toasts.success(String(form.success));
 	});
 
-	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb';
+	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb' | 'ordering';
 
 	interface AttemptSummary {
 		id: string;
