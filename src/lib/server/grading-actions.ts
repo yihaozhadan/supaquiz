@@ -147,7 +147,10 @@ export async function getGradingQueue(filter: GradingQueueFilter = 'pending'): P
 				gradedAt: row.gradedAt
 			};
 		})
-		.filter((item) => filter === 'all' || item.status === filter);
+		.filter((item) =>
+			// The URL filter uses 'pending', while row status is 'pending_review'.
+			filter === 'all' || item.status === (filter === 'pending' ? 'pending_review' : filter)
+		);
 
 	// Pending first, then oldest submissions first so the queue works FIFO.
 	parsed.sort((a, b) => {
