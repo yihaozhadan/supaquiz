@@ -8,6 +8,7 @@
 	import * as Select from '$lib/components/ui/select';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Label } from '$lib/components/ui/label';
+	import { DEFAULT_WRITING_MAX_SCORE } from '$lib/constants';
 	import {
 		Plus,
 		Trash2,
@@ -21,7 +22,7 @@
 		ChevronDown
 	} from 'lucide-svelte';
 
-	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb' | 'ordering';
+	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
 
 	interface Option {
 		id: string;
@@ -38,6 +39,8 @@
 		mediaUrl?: string | null;
 		options?: Option[];
 		correctAnswer?: string | string[];
+		/** Maximum points a reviewer can assign; writing questions only. */
+		maxScore?: number | null;
 		orderIndex?: number;
 		groupId?: string | null;
 	}
@@ -66,7 +69,8 @@
 	let codeSnippet = $state('');
 	let options = $state<Option[]>([]);
 	let trueFalseAnswer = $state<'true' | 'false'>('true');
-	let fitbAnswer = $state('');
+	/** Max points for writing questions; kept as a string for the number input. */
+	let maxScoreInput = $state('10');
 	let mediaUrl = $state<string | null>(null);
 	let mediaFileName = $state<string | null>(null);
 	let mediaFile = $state<File | null>(null);
@@ -96,7 +100,7 @@
 		{ value: 'mcq_single', label: 'Single Choice' },
 		{ value: 'mcq_multi', label: 'Multiple Choice' },
 		{ value: 'true_false', label: 'True / False' },
-		{ value: 'fitb', label: 'Fill in the Blank' },
+		{ value: 'writing', label: 'Writing (Essay)' },
 		{ value: 'ordering', label: 'Ordering' }
 	];
 
@@ -104,7 +108,7 @@
 		mcq_single: 'default',
 		mcq_multi: 'secondary',
 		true_false: 'outline',
-		fitb: 'default',
+		writing: 'default',
 		ordering: 'secondary'
 	};
 
@@ -167,8 +171,9 @@
 						question.correctAnswer != null && String(question.correctAnswer) === 'false'
 							? 'false'
 							: 'true';
-				} else if (question.type === 'fitb') {
-					fitbAnswer = question.correctAnswer == null ? '' : String(question.correctAnswer);
+				} else if (question.type === 'writing') {
+					maxScoreInput =
+						question.maxScore != null ? String(question.maxScore) : String(DEFAULT_WRITING_MAX_SCORE);
 				}
 			} else {
 				resetForm();
@@ -202,7 +207,7 @@
 			{ id: crypto.randomUUID(), text: '', isCorrect: false }
 		];
 		trueFalseAnswer = 'true';
-		fitbAnswer = '';
+		maxScoreInput = String(DEFAULT_WRITING_MAX_SCORE);
 		mediaUrl = null;
 		mediaFileName = null;
 		mediaFile = null;
@@ -342,7 +347,8 @@
 		} else if (type === 'true_false') {
 			return trueFalseAnswer;
 		} else {
-			return fitbAnswer;
+			// Writing questions are graded manually and have no correct answer.
+			return '';
 		}
 	});
 
@@ -367,7 +373,7 @@
 			if (options.length < 2) return false;
 			if (options.some((o) => !o.text.trim())) return false;
 		}
-		// fitb: correct answer is optional — reviewers evaluate answers manually
+		// writing: graded manually by reviewers — only a valid max score is needed
 		return true;
 	});
 
@@ -674,18 +680,23 @@
 						</button>
 					</div>
 				</div>
-			{:else if type === 'fitb'}
+			{:else if type === 'writing'}
 				<div class="space-y-2">
-					<Label for="fitb-answer">Correct Answer (optional)</Label>
+					<Label for="writing-max-score">Max Score</Label>
 					<Input
-						id="fitb-answer"
-						name="correctAnswer"
-						bind:value={fitbAnswer}
-						placeholder="Enter the correct answer (or leave blank for manual review)"
+						id="writing-max-score"
+						name="maxScore"
+						type="number"
+						min={1}
+						max={1000}
+						step={1}
+						bind:value={maxScoreInput}
+						class="w-28"
 					/>
 					<p class="text-xs text-muted-foreground">
-						When provided, answer matching is case-insensitive and trims whitespace. Leave blank
-						to have reviewers evaluate participant answers and provide feedback manually.
+						Writing answers cannot be auto-graded. Participant essays go to the grading queue,
+						where a reviewer awards a score up to the max and optional feedback. Participants see
+						&ldquo;pending review&rdquo; until then.
 					</p>
 				</div>
 			{/if}

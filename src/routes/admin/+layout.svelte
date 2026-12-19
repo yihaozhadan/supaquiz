@@ -8,7 +8,7 @@
 {#if $page.url.pathname === '/admin/login'}
 	{@render children()}
 {:else}
-	<AdminLayout>
+	<AdminLayout pendingGrading={$page.data.pendingCount ?? 0}>
 		{@render children()}
 	</AdminLayout>
 {/if}

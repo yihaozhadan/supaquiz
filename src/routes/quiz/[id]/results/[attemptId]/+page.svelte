@@ -12,7 +12,7 @@
 	import CodeSnippet from '$lib/components/CodeSnippet.svelte';
 	import { paginationRange } from '$lib/pagination';
 	import { resolve } from '$app/paths';
-	import { CheckCircle2, ChevronLeft, ChevronRight, Eye, Trophy, XCircle } from 'lucide-svelte';
+	import { CheckCircle2, ChevronLeft, ChevronRight, Eye, Hourglass, Trophy, XCircle } from 'lucide-svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -27,6 +27,10 @@
 		data.questions.slice((currentPage - 1) * QUESTIONS_PER_PAGE, currentPage * QUESTIONS_PER_PAGE)
 	);
 	let pageItems = $derived(paginationRange(currentPage, pageCount));
+
+	function reviewFor(questionId: string) {
+		return data.writingReviews.find((r) => r.questionId === questionId) ?? null;
+	}
 
 	function goToPage(page: number) {
 		currentPage = Math.min(Math.max(1, page), pageCount);
@@ -106,8 +110,20 @@
 		<CardContent class="space-y-4 text-center">
 			<div class="text-4xl font-bold">{data.percentage}%</div>
 			<p class="text-muted-foreground">
-				You scored {data.attempt.score} out of {data.attempt.totalQuestions}
+				You scored {data.finalScore} out of {data.finalTotal}
 			</p>
+			{#if data.writing && data.writing.status === 'pending'}
+				<div
+					class="mx-auto flex w-fit items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-700 dark:text-amber-400"
+				>
+					<Hourglass class="size-4 shrink-0" />
+					<span>
+						{data.writing.pendingCount} of {data.writing.totalCount} writing
+						{data.writing.pendingCount === 1 ? 'answer is' : 'answers are'} pending review —
+						your final score may increase once graded.
+					</span>
+				</div>
+			{/if}
 			<p class="text-sm text-muted-foreground">
 				Time taken: {formatDuration(data.attempt.timeTakenSeconds)}
 			</p>
@@ -119,6 +135,7 @@
 			<h2 class="text-lg font-semibold">Answer Review</h2>
 			{#each pagedQuestions as question, i (question.id)}
 				{@const correct = isCorrect(question)}
+				{@const review = question.type === 'writing' ? reviewFor(question.id) : null}
 				{@const questionNumber = (currentPage - 1) * QUESTIONS_PER_PAGE + i + 1}
 				<Card>
 					<CardHeader>
@@ -127,7 +144,19 @@
 								<span class="text-muted-foreground">{questionNumber}.</span>
 								{question.text}
 							</CardTitle>
-							{#if correct}
+							{#if review}
+								{#if review.status === 'graded'}
+									<Badge variant="secondary" class="shrink-0 gap-1">
+										<CheckCircle2 class="h-3.5 w-3.5" />
+										{review.score} / {review.maxScore}
+									</Badge>
+								{:else}
+									<Badge variant="outline" class="shrink-0 gap-1">
+										<Hourglass class="h-3.5 w-3.5" />
+										Pending review
+									</Badge>
+								{/if}
+							{:else if correct}
 								<Badge variant="secondary" class="shrink-0 gap-1">
 									<CheckCircle2 class="h-3.5 w-3.5" />
 									Correct
@@ -147,12 +176,20 @@
 							<span class="font-medium">Your answer:</span>
 							{formatAnswer(question, data.attempt.answers[question.id])}
 						</p>
-						<p>
-							<span class="font-medium">
-								{question.type === 'ordering' ? 'Correct order:' : 'Correct answer:'}
-							</span>
-							{formatCorrectAnswer(question)}
-						</p>
+						{#if review?.feedback}
+							<p>
+								<span class="font-medium">Feedback:</span>
+								{review.feedback}
+							</p>
+						{/if}
+						{#if question.type !== 'writing'}
+							<p>
+								<span class="font-medium">
+									{question.type === 'ordering' ? 'Correct order:' : 'Correct answer:'}
+								</span>
+								{formatCorrectAnswer(question)}
+							</p>
+						{/if}
 						{#if question.explanation}
 							<p class="text-muted-foreground">{question.explanation}</p>
 						{/if}

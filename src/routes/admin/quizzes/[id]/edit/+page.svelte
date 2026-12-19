@@ -436,6 +436,7 @@
 		mediaUrl: string | null;
 		options: { id: string; text: string; isCorrect: boolean }[];
 		correctAnswer?: string | string[];
+		maxScore?: number | null;
 		orderIndex: number;
 		groupId: string | null;
 	}
@@ -466,6 +467,7 @@
 					)
 				: [],
 			correctAnswer: q.correctAnswer as string | string[],
+			maxScore: q.maxScore ?? null,
 			orderIndex: q.orderIndex,
 			groupId: q.groupId ?? null
 		};
@@ -508,7 +510,7 @@
 		mcq_single: { label: 'Single Choice', variant: 'default' },
 		mcq_multi: { label: 'Multiple Choice', variant: 'secondary' },
 		true_false: { label: 'True/False', variant: 'outline' },
-		fitb: { label: 'Fill in the Blank', variant: 'default' },
+		writing: { label: 'Writing', variant: 'default' },
 		ordering: { label: 'Ordering', variant: 'secondary' }
 	};
 

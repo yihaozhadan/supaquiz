@@ -207,24 +207,25 @@ test.describe('Question Editor', () => {
 		await expect(page.locator('text=The sky is blue')).toBeVisible({ timeout: 10000 });
 	});
 
-	test('should add fill in the blank question via sheet', async ({ page }) => {
+	test('should add writing question via sheet', async ({ page }) => {
 		await createQuizAndOpenEditor(page);
 
 		await page.click('button:has-text("Add Question")');
 		await expect(page.locator('[data-slot="sheet-content"]')).toBeVisible({ timeout: 5000 });
 
-		// Select Fill in the Blank type
+		// Select Writing type via the select trigger inside the sheet
 		await page.locator('[data-slot="sheet-content"] [data-slot="select-trigger"]').click();
-		await page.click('[role="option"]:has-text("Fill in the Blank")');
+		await page.click('[role="option"]:has-text("Writing (Essay)")');
 
-		await page.fill('textarea[name="text"]', 'The capital of France is _____');
-		await page.fill('#fitb-answer', 'Paris');
+		await page.fill('textarea[name="text"]', 'Describe your favourite place');
+		// Writing questions have no correct answer — only a max score for reviewers
+		await page.fill('#writing-max-score', '5');
 
 		await page.click('button[type="submit"]:has-text("Add Question")');
 		await page.waitForLoadState('networkidle');
 		await expect(page.locator('[data-slot="sheet-content"]')).toBeHidden({ timeout: 10000 });
 
-		await expect(page.locator('text=The capital of France is _____')).toBeVisible({
+		await expect(page.locator('text=Describe your favourite place')).toBeVisible({
 			timeout: 10000
 		});
 	});

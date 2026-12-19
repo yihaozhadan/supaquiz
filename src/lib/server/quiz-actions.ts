@@ -17,7 +17,8 @@ import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '$lib/const
 /**
  * Normalize the correctAnswer form field into the shape expected by the
  * grading logic: mcq_multi and ordering keep the full array of option ids,
- * while mcq_single/true_false/fitb store a single string value.
+ * mcq_single/true_false store a single string value, and writing questions
+ * have no correct answer (stored as an empty string).
  */
 function parseCorrectAnswer(type: unknown, raw: string): string | string[] {
 	if (type === 'mcq_multi' || type === 'ordering') {
@@ -27,24 +28,29 @@ function parseCorrectAnswer(type: unknown, raw: string): string | string[] {
 		const parsed = JSON.parse(raw);
 		return Array.isArray(parsed) ? (parsed[0] ?? '') : parsed;
 	}
+	if (type === 'writing') {
+		return '';
+	}
 	return raw;
 }
 
-type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb' | 'ordering';
+type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
 
 /**
  * Tolerate old data where `correct_answer` was double-encoded as a JSON string.
  * Returns the canonical shape: a string for single-value answers, an array for
- * mcq_multi/ordering, and a string for true_false/fitb.
+ * mcq_multi/ordering, and a string for true_false. Writing questions never
+ * have a correct answer and always normalize to an empty string.
  */
 export function normalizeCorrectAnswer(type: string, value: unknown): string | string[] {
+	if (type === 'writing') return '';
 	if (value == null) return type === 'mcq_multi' || type === 'ordering' ? [] : '';
 
 	let parsed = value;
 
 	// If the value is a string, it may be a JSON-encoded string/array/object.
-	// Only parse when it clearly looks like JSON; plain text answers (e.g. fitb
-	// or option ids) should be left as-is.
+	// Only parse when it clearly looks like JSON; plain text answers (e.g.
+	// option ids) should be left as-is.
 	if (typeof parsed === 'string') {
 		const trimmed = parsed.trim();
 		if (
@@ -67,7 +73,7 @@ export function normalizeCorrectAnswer(type: string, value: unknown): string | s
 		return Array.isArray(parsed) ? String(parsed[0] ?? '') : String(parsed);
 	}
 
-	// true_false and fitb are stored as strings.
+	// true_false is stored as a string.
 	return String(parsed);
 }
 
@@ -469,6 +475,7 @@ export async function duplicateQuiz(id: string) {
 			correctAnswer: q.correctAnswer,
 			explanation: q.explanation,
 			codeSnippet: q.codeSnippet,
+			maxScore: q.maxScore ?? null,
 			orderIndex: q.orderIndex
 		}));
 
@@ -529,12 +536,15 @@ export async function createQuestion(formData: FormData) {
 				? data.mediaUrl.trim()
 				: undefined,
 		options: data.options ? JSON.parse(data.options as string) : undefined,
-		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined
+		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined,
+		maxScore: data.maxScore != null && data.maxScore !== '' ? Number(data.maxScore) : undefined
 	};
 
-	// Handle correctAnswer based on question type
+	// Handle correctAnswer based on question type; writing questions have none
 	if (data.correctAnswer) {
 		processedData.correctAnswer = parseCorrectAnswer(data.type, data.correctAnswer as string);
+	} else if (data.type === 'writing') {
+		processedData.correctAnswer = '';
 	}
 
 	const parsed = questionCreateSchema.safeParse(processedData);
@@ -603,12 +613,15 @@ export async function updateQuestion(formData: FormData) {
 				? data.mediaUrl.trim()
 				: undefined,
 		options: data.options ? JSON.parse(data.options as string) : undefined,
-		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined
+		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined,
+		maxScore: data.maxScore != null && data.maxScore !== '' ? Number(data.maxScore) : undefined
 	};
 
-	// Handle correctAnswer based on question type
+	// Handle correctAnswer based on question type; writing questions have none
 	if (data.correctAnswer) {
 		processedData.correctAnswer = parseCorrectAnswer(data.type, data.correctAnswer as string);
+	} else if (data.type === 'writing') {
+		processedData.correctAnswer = '';
 	}
 
 	const parsed = questionUpdateSchema.safeParse(processedData);

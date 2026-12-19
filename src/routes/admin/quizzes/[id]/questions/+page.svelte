@@ -64,7 +64,7 @@
 					<option value="mcq_single">Multiple Choice (Single Answer)</option>
 					<option value="mcq_multi">Multiple Choice (Multiple Answers)</option>
 					<option value="true_false">True/False</option>
-					<option value="fitb">Fill in the Blank</option>
+					<option value="writing">Writing (Essay)</option>
 					<option value="ordering">Ordering</option>
 				</select>
 			</div>
@@ -262,18 +262,25 @@
 						</label>
 					</div>
 				</div>
-			{:else if questionType === 'fitb'}
+			{:else if questionType === 'writing'}
 				<div>
-					<label for="fitbAnswer" class="block text-sm font-medium text-foreground"
-						>Correct Answer</label
-					>
+					<label for="writingMaxScore" class="block text-sm font-medium text-foreground">
+						Max Score
+					</label>
 					<input
-						type="text"
-						name="correctAnswer"
-						id="fitbAnswer"
-						required
-						class="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-foreground shadow-sm focus:border-ring focus:ring-2 focus:ring-ring focus:outline-none sm:text-sm"
+						type="number"
+						name="maxScore"
+						id="writingMaxScore"
+						min="1"
+						max="1000"
+						step="1"
+						value="10"
+						class="mt-1 block w-28 rounded-md border border-border bg-background px-3 py-2 text-foreground shadow-sm focus:border-ring focus:ring-2 focus:ring-ring focus:outline-none sm:text-sm"
 					/>
+					<p class="mt-2 text-xs text-muted-foreground">
+						Writing answers are graded manually: participants' essays appear in the grading queue
+						where a reviewer awards a score up to the max plus optional feedback.
+					</p>
 				</div>
 			{/if}
 		</div>

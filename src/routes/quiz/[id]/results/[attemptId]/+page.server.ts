@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { question, quiz } from '$lib/server/db/schema';
+import { answerReview, question, quiz } from '$lib/server/db/schema';
 import {
 	getAttemptById,
 	resolveParticipantKey,
@@ -11,6 +11,15 @@ import { normalizeQuestion } from '$lib/server/quiz-actions';
 import { getParticipantId } from '$lib/server/quiz-session';
 import { getPreviewAttempt } from '$lib/server/preview-store';
 import { verifySession } from '$lib/server/auth';
+import { isWritingType } from '$lib/server/grading';
+import {
+	finalPercentage,
+	finalScore,
+	finalTotal,
+	summarizeWritingReviews,
+	writingMaxScore,
+	type WritingAnswerReview
+} from '$lib/writing-review';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, cookies }) => {
@@ -66,6 +75,45 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 
 	const revealAnswers = quizData.revealAnswersAfter === 'immediate';
 
+	// Load the quiz's questions once: they are needed both to answer-review
+	// writing answers and (optionally) to reveal every answer afterwards.
+	const rawQuestions = await db.query.question.findMany({
+		where: eq(question.quizId, params.id),
+		orderBy: [question.orderIndex]
+	});
+	const byId = new Map(rawQuestions.map((q) => [q.id, q]));
+	// Attempts record the questions that were served (a random subset when
+	// the quiz is configured that way). Legacy attempts lack the list and
+	// fall back to the full pool.
+	const servedIds = Array.isArray(attemptData.questionIds)
+		? attemptData.questionIds
+		: rawQuestions.map((q) => q.id);
+
+	// Manual-review state for the served writing answers. Preview attempts
+	// (and attempts predating the review table) have no rows, so those
+	// answers surface as pending review.
+	const reviewRows = new Map<string, typeof answerReview.$inferSelect>();
+	if (!isPreview) {
+		const rows = await db.query.answerReview.findMany({
+			where: eq(answerReview.attemptId, attemptData.id)
+		});
+		for (const r of rows) reviewRows.set(r.questionId, r);
+	}
+	const writingReviews: WritingAnswerReview[] = servedIds
+		.map((id) => byId.get(id))
+		.filter((q): q is NonNullable<typeof q> => q != null && isWritingType(q.type))
+		.map((q) => {
+			const row = reviewRows.get(q.id);
+			return {
+				questionId: q.id,
+				status: row?.status === 'graded' ? 'graded' : 'pending_review',
+				score: row?.score ?? null,
+				maxScore: writingMaxScore(q.maxScore),
+				feedback: row?.feedback ?? null
+			};
+		});
+	const writing = summarizeWritingReviews(writingReviews);
+
 	let questions: {
 		id: string;
 		text: string;
@@ -78,17 +126,6 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 	}[] = [];
 
 	if (revealAnswers) {
-		const raw = await db.query.question.findMany({
-			where: eq(question.quizId, params.id),
-			orderBy: [question.orderIndex]
-		});
-		const byId = new Map(raw.map((q) => [q.id, q]));
-		// Attempts record the questions that were served (a random subset when
-		// the quiz is configured that way). Legacy attempts lack the list and
-		// fall back to the full pool.
-		const servedIds = Array.isArray(attemptData.questionIds)
-			? attemptData.questionIds
-			: raw.map((q) => q.id);
 		questions = servedIds
 			.map((id) => byId.get(id))
 			.filter((q): q is NonNullable<typeof q> => Boolean(q))
@@ -107,10 +144,11 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 			});
 	}
 
-	const percentage =
-		attemptData.totalQuestions > 0
-			? Math.round((attemptData.score / attemptData.totalQuestions) * 100)
-			: 0;
+	const attemptScores = {
+		score: attemptData.score,
+		totalQuestions: attemptData.totalQuestions,
+		writing: writing.status === 'none' ? undefined : writing
+	};
 
 	return {
 		quizId: quizData.id,
@@ -122,7 +160,20 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 			timeTakenSeconds: attemptData.timeTakenSeconds,
 			answers: attemptData.answers as Record<string, unknown>
 		},
-		percentage,
+		percentage: finalPercentage(attemptScores),
+		finalScore: finalScore(attemptScores),
+		finalTotal: finalTotal(attemptScores),
+		writing:
+			writing.status === 'none'
+				? null
+				: {
+						status: writing.status,
+						totalCount: writing.totalCount,
+						pendingCount: writing.pendingCount,
+						score: writing.score,
+						maxScore: writing.maxScore
+					},
+		writingReviews,
 		revealAnswers,
 		questions
 	};

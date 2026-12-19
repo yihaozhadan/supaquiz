@@ -235,6 +235,57 @@ describe('Quiz Import/Export', () => {
 			});
 		});
 
+		it('imports legacy fitb questions as writing with an empty correct answer', async () => {
+			vi.mocked(db.insert).mockImplementation(
+				() =>
+					({
+						values: vi.fn((values: any) => {
+							if (Array.isArray(values)) insertedQuestions.push(...values);
+							else insertedQuizzes.push(values);
+							return {
+								returning: vi
+									.fn()
+									.mockResolvedValue(
+										Array.isArray(values) ? values : [{ ...values, id: 'new-quiz-id' }]
+									)
+							};
+						})
+					}) as any
+			);
+
+			const exportData = {
+				version: 1,
+				quiz: {
+					title: 'Legacy Quiz',
+					description: 'Desc',
+					shuffleQuestions: false,
+					allowBackNavigation: true,
+					revealAnswersAfter: 'immediate',
+					intakeFormSchema: [],
+					isPublic: true
+				},
+				questions: [
+					{
+						type: 'fitb',
+						text: 'Capital of France?',
+						mediaUrl: null,
+						options: null,
+						correctAnswer: 'Paris',
+						orderIndex: 0
+					}
+				]
+			};
+
+			const result = await importQuiz(JSON.stringify(exportData));
+
+			expect(result.success).toBe(true);
+			expect(insertedQuestions[0]).toMatchObject({
+				type: 'writing',
+				text: 'Capital of France?',
+				correctAnswer: ''
+			});
+		});
+
 		it('warns when a referenced media file is missing', async () => {
 			vi.mocked(copyQuestionMedia).mockResolvedValue(null);
 			vi.mocked(db.insert).mockImplementation(
@@ -271,11 +322,12 @@ describe('Quiz Import/Export', () => {
 				},
 				questions: [
 					{
-						type: 'fitb',
+						type: 'writing',
 						text: 'Fill in',
 						mediaUrl: '/uploads/quizzes/old-id/some.png',
 						options: null,
-						correctAnswer: 'answer',
+						correctAnswer: '',
+						maxScore: 10,
 						explanation: null,
 						codeSnippet: null,
 						orderIndex: 0
@@ -323,20 +375,20 @@ describe('Quiz Import/Export', () => {
 				},
 				questions: [
 					{
-						type: 'fitb',
+						type: 'writing',
 						text: 'Grouped question',
 						mediaUrl: null,
 						options: null,
-						correctAnswer: 'a',
+						correctAnswer: '',
 						orderIndex: 0,
 						groupName: 'Basics'
 					},
 					{
-						type: 'fitb',
+						type: 'writing',
 						text: 'Orphaned question',
 						mediaUrl: null,
 						options: null,
-						correctAnswer: 'b',
+						correctAnswer: '',
 						orderIndex: 1,
 						groupName: 'Missing Group'
 					}

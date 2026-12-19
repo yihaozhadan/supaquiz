@@ -63,6 +63,7 @@ beforeAll(() => {
 			correct_answer text NOT NULL,
 			explanation text,
 			code_snippet text,
+			max_score integer,
 			order_index integer NOT NULL
 		);
 	`);
@@ -150,22 +151,25 @@ describe('question groups', () => {
 			questionFormData({
 				quizId: q1.id,
 				groupId: g1[0].id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'Grouped question',
-				correctAnswer: 'a',
+				maxScore: '8',
 				orderIndex: '0'
 			})
 		);
 		expect(ok.success).toBe(true);
-		if (ok.success) expect(ok.question?.groupId).toBe(g1[0].id);
+		if (ok.success) {
+			expect(ok.question?.groupId).toBe(g1[0].id);
+			expect(ok.question?.maxScore).toBe(8);
+			expect(ok.question?.correctAnswer).toBe('');
+		}
 
 		const foreign = await createQuestion(
 			questionFormData({
 				quizId: q1.id,
 				groupId: g2[0].id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'Foreign group',
-				correctAnswer: 'a',
 				orderIndex: '1'
 			})
 		);
@@ -183,9 +187,9 @@ describe('question groups', () => {
 			.values({
 				quizId: q.id,
 				groupId: g.id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'Q',
-				correctAnswer: 'a',
+				correctAnswer: '',
 				orderIndex: 0
 			})
 			.returning();
@@ -226,14 +230,14 @@ describe('question groups', () => {
 		const [q1, q2, q3] = await db
 			.insert(question)
 			.values([
-				{ quizId: q.id, type: 'fitb', text: 'a', correctAnswer: 'a', orderIndex: 0 },
-				{ quizId: q.id, type: 'fitb', text: 'b', correctAnswer: 'a', orderIndex: 1 },
+				{ quizId: q.id, type: 'writing', text: 'a', correctAnswer: '', orderIndex: 0 },
+				{ quizId: q.id, type: 'writing', text: 'b', correctAnswer: '', orderIndex: 1 },
 				{
 					quizId: q.id,
 					groupId: g1.id,
-					type: 'fitb',
+					type: 'writing',
 					text: 'c',
-					correctAnswer: 'a',
+					correctAnswer: '',
 					orderIndex: 2
 				}
 			])
@@ -277,22 +281,22 @@ describe('question groups', () => {
 			.returning();
 
 		await db.insert(question).values([
-			{ quizId: q.id, type: 'fitb', text: 'u1', correctAnswer: 'a', orderIndex: 0 },
-			{ quizId: q.id, type: 'fitb', text: 'u2', correctAnswer: 'a', orderIndex: 1 },
+			{ quizId: q.id, type: 'writing', text: 'u1', correctAnswer: '', orderIndex: 0 },
+			{ quizId: q.id, type: 'writing', text: 'u2', correctAnswer: '', orderIndex: 1 },
 			{
 				quizId: q.id,
 				groupId: g.id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'g1',
-				correctAnswer: 'a',
+				correctAnswer: '',
 				orderIndex: 2
 			},
 			{
 				quizId: q.id,
 				groupId: g.id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'g2',
-				correctAnswer: 'a',
+				correctAnswer: '',
 				orderIndex: 3
 			}
 		]);

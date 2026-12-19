@@ -1,6 +1,11 @@
 import { redirect, fail } from '@sveltejs/kit';
 import { getQuizById } from '$lib/server/quiz-actions';
-import { getAttemptsByQuiz, getAttemptMetrics, deleteAttempts } from '$lib/server/result-actions';
+import {
+	getAttemptsByQuiz,
+	getAttemptMetrics,
+	getWritingReviewsByQuiz,
+	deleteAttempts
+} from '$lib/server/result-actions';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ params }) => {
@@ -9,12 +14,15 @@ export const load: PageServerLoad = async ({ params }) => {
 		redirect(302, '/admin/quizzes');
 	}
 
-	const [attempts, metrics] = await Promise.all([
-		getAttemptsByQuiz(params.id),
-		getAttemptMetrics(params.id)
+	// getAttemptsByQuiz backfills missing writing review rows, so it runs
+	// first; the per-answer reviews then reflect the backfilled state.
+	const attempts = await getAttemptsByQuiz(params.id);
+	const [metrics, writingReviews] = await Promise.all([
+		getAttemptMetrics(params.id),
+		getWritingReviewsByQuiz(params.id)
 	]);
 
-	return { quiz: quizData, attempts, metrics };
+	return { quiz: quizData, attempts, metrics, writingReviews };
 };
 
 export const actions: Actions = {

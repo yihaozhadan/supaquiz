@@ -181,10 +181,12 @@
 								></pre>
 						{/if}
 
-						{#if question.type === 'fitb'}
+						{#if question.type === 'writing'}
 							<div class="space-y-2">
-								<Label>Correct answer</Label>
-								<Input value={question.correctAnswer as string} disabled />
+								<Label>Answer</Label>
+								<p class="rounded-md border p-3 text-sm text-muted-foreground">
+									Writing answers are graded manually, so no correct answer is published.
+								</p>
 							</div>
 						{:else if question.type === 'true_false'}
 							<div class="space-y-2">

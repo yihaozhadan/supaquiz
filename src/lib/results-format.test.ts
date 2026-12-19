@@ -17,13 +17,16 @@ function makeAttempt(overrides: Partial<AttemptSummary> = {}): AttemptSummary {
 	};
 }
 
+const HEADER =
+	'Participant,Email,Score,Total,Percentage,Writing Score,Writing Max,Review,Time (s),Submitted At';
+
 describe('results-format', () => {
 	describe('attemptsToCsv', () => {
 		it('includes header row and one row per attempt', () => {
 			const csv = attemptsToCsv([makeAttempt(), makeAttempt({ id: 'att-2' })]);
 			const lines = csv.split('\n');
 			expect(lines).toHaveLength(3);
-			expect(lines[0]).toBe('Participant,Email,Score,Total,Percentage,Time (s),Submitted At');
+			expect(lines[0]).toBe(HEADER);
 		});
 
 		it('computes percentage rounded to one decimal', () => {
@@ -49,9 +52,36 @@ describe('results-format', () => {
 			expect(lines[1]).toContain('"j""a""m@example.com"');
 		});
 
+		it('includes manual writing score, max and review status', () => {
+			const csv = attemptsToCsv([
+				makeAttempt({
+					score: 4,
+					totalQuestions: 6,
+					writing: {
+						status: 'pending',
+						totalCount: 2,
+						pendingCount: 1,
+						score: 7,
+						maxScore: 20
+					}
+				})
+			]);
+			const lines = csv.split('\n');
+			expect(lines[0]).toBe(HEADER);
+			// Final score folds in the graded writing points:
+			// (4 + 7) / (6 - 2 auto + 20 writing max) = 11 / 24 -> 45.8%
+			expect(lines[1]).toContain('11,24,45.8,7,20,pending');
+		});
+
+		it('marks attempts without writing answers as n/a', () => {
+			const csv = attemptsToCsv([makeAttempt()]);
+			const lines = csv.split('\n');
+			expect(lines[1]).toContain('4,5,80,0,0,n/a');
+		});
+
 		it('returns only header for empty input', () => {
 			const csv = attemptsToCsv([]);
-			expect(csv).toBe('Participant,Email,Score,Total,Percentage,Time (s),Submitted At');
+			expect(csv).toBe(HEADER);
 		});
 	});
 
@@ -66,8 +96,31 @@ describe('results-format', () => {
 				participantEmail: 'alice@example.com',
 				score: 4,
 				totalQuestions: 5,
+				writing: null,
 				timeTakenSeconds: 120,
 				submittedAt: '2026-01-15T10:30:00.000Z'
+			});
+		});
+
+		it('includes the writing review summary when present', () => {
+			const json = attemptsToJson([
+				makeAttempt({
+					writing: {
+						status: 'graded',
+						totalCount: 1,
+						pendingCount: 0,
+						score: 8,
+						maxScore: 10
+					}
+				})
+			]);
+			const parsed = JSON.parse(json);
+			expect(parsed[0].writing).toEqual({
+				status: 'graded',
+				totalCount: 1,
+				pendingCount: 0,
+				score: 8,
+				maxScore: 10
 			});
 		});
 

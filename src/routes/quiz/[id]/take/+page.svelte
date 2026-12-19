@@ -335,12 +335,18 @@
 					{/each}
 				</ol>
 			</div>
-		{:else if question.type === 'fitb'}
-			<Textarea
-				placeholder="Type your answer..."
-				value={(answers[question.id] as string) ?? ''}
-				oninput={(e) => setSingleAnswer(question.id, e.currentTarget.value)}
-			/>
+		{:else if question.type === 'writing'}
+			<div class="space-y-2">
+				<Textarea
+					placeholder="Write your answer..."
+					value={(answers[question.id] as string) ?? ''}
+					oninput={(e) => setSingleAnswer(question.id, e.currentTarget.value)}
+					class="min-h-40"
+				/>
+				<p class="text-xs text-muted-foreground">
+					This answer is reviewed manually — your score may update after review.
+				</p>
+			</div>
 		{/if}
 	{/snippet}
 

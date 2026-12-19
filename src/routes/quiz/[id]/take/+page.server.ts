@@ -176,7 +176,9 @@ export const actions: Actions = {
 				questionIds: questionOrder,
 				answers,
 				score: result.grading.score,
-				totalQuestions: result.grading.totalQuestions,
+				// Served count including writing questions; the results page
+				// surfaces them as pending review (previews are never graded).
+				totalQuestions: result.totalQuestions,
 				timeTakenSeconds,
 				submittedAt: new Date()
 			});

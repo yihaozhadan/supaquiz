@@ -23,11 +23,11 @@ describe('gradeAnswer', () => {
 		expect(gradeAnswer(question, 'a')).toBe(false);
 	});
 
-	it('grades fitb case-insensitively and trims whitespace', () => {
-		const question = { id: 'q1', type: 'fitb' as const, correctAnswer: 'Paris' };
-		expect(gradeAnswer(question, 'paris')).toBe(true);
-		expect(gradeAnswer(question, '  PARIS  ')).toBe(true);
-		expect(gradeAnswer(question, 'London')).toBe(false);
+	it('never auto-grades writing answers', () => {
+		const question = { id: 'q1', type: 'writing' as const, correctAnswer: '' };
+		expect(gradeAnswer(question, 'any free text')).toBe(false);
+		expect(gradeAnswer(question, '')).toBe(false);
+		expect(gradeAnswer(question, undefined)).toBe(false);
 	});
 
 	it('grades ordering only when the exact sequence matches', () => {
@@ -45,13 +45,25 @@ describe('gradeQuiz', () => {
 	it('scores multiple questions and reports missing answers as incorrect', () => {
 		const questions = [
 			{ id: 'q1', type: 'mcq_single' as const, correctAnswer: 'a' },
-			{ id: 'q2', type: 'fitb' as const, correctAnswer: 'answer' },
-			{ id: 'q3', type: 'true_false' as const, correctAnswer: 'true' }
+			{ id: 'q2', type: 'true_false' as const, correctAnswer: 'true' }
 		];
 		const result = gradeQuiz(questions, { q1: 'a', q2: 'wrong' });
 
 		expect(result.score).toBe(1);
-		expect(result.totalQuestions).toBe(3);
-		expect(result.results).toEqual({ q1: true, q2: false, q3: false });
+		expect(result.totalQuestions).toBe(2);
+		expect(result.results).toEqual({ q1: true, q2: false });
+	});
+
+	it('reports writing questions as incorrect when they reach auto-grading', () => {
+		// Callers must filter writing questions out with isWritingType; if one
+		// slips through it must never count as correct.
+		const questions = [
+			{ id: 'q1', type: 'writing' as const, correctAnswer: '' },
+			{ id: 'q2', type: 'mcq_single' as const, correctAnswer: 'a' }
+		];
+		const result = gradeQuiz(questions, { q1: 'essay text', q2: 'a' });
+
+		expect(result.score).toBe(1);
+		expect(result.results).toEqual({ q1: false, q2: true });
 	});
 });
