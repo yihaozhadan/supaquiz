@@ -41,13 +41,19 @@ export const questionGroupCreateSchema = z.object({
 	quizId: z.uuid(),
 	name: z.string().min(1).max(100),
 	/** Random questions sampled from this group per attempt; null = all. */
-	pickCount: z.number().int().min(1).nullable().default(null)
+	pickCount: z.number().int().min(1).nullable().default(null),
+	/** Optional description shown with the group's questions on the take page. */
+	description: z.string().max(2000).nullable().default(null),
+	/** Keep the description pinned at the top while scrolling the group's questions. */
+	pinDescription: z.boolean().default(false)
 });
 
 export const questionGroupUpdateSchema = z.object({
 	id: z.uuid(),
 	name: z.string().min(1).max(100),
-	pickCount: z.number().int().min(1).nullable().default(null)
+	pickCount: z.number().int().min(1).nullable().default(null),
+	description: z.string().max(2000).nullable().default(null),
+	pinDescription: z.boolean().default(false)
 });
 
 export const questionCreateSchema = z.object({
@@ -96,6 +102,8 @@ export const quizExportQuestionSchema = z.object({
 export const quizExportGroupSchema = z.object({
 	name: z.string().min(1).max(100),
 	pickCount: z.number().int().min(1).nullable().optional(),
+	description: z.string().max(2000).nullable().optional(),
+	pinDescription: z.boolean().default(false),
 	orderIndex: z.number().int().min(0).default(0)
 });
 

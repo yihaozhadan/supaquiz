@@ -366,9 +366,8 @@
 		} else if (type === 'ordering') {
 			if (options.length < 2) return false;
 			if (options.some((o) => !o.text.trim())) return false;
-		} else if (type === 'fitb') {
-			if (!fitbAnswer.trim()) return false;
 		}
+		// fitb: correct answer is optional — reviewers evaluate answers manually
 		return true;
 	});
 
@@ -677,16 +676,16 @@
 				</div>
 			{:else if type === 'fitb'}
 				<div class="space-y-2">
-					<Label for="fitb-answer">Correct Answer <span class="text-destructive">*</span></Label>
+					<Label for="fitb-answer">Correct Answer (optional)</Label>
 					<Input
 						id="fitb-answer"
 						name="correctAnswer"
 						bind:value={fitbAnswer}
-						placeholder="Enter the correct answer"
-						required
+						placeholder="Enter the correct answer (or leave blank for manual review)"
 					/>
 					<p class="text-xs text-muted-foreground">
-						Answer matching is case-insensitive and trims whitespace.
+						When provided, answer matching is case-insensitive and trims whitespace. Leave blank
+						to have reviewers evaluate participant answers and provide feedback manually.
 					</p>
 				</div>
 			{/if}

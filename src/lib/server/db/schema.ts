@@ -64,6 +64,10 @@ export const questionGroup = sqliteTable('question_group', {
 	name: text('name').notNull(),
 	/** Random questions sampled from this group per attempt. Null = serve all. */
 	pickCount: integer('pick_count'),
+	/** Optional description shown with the group's questions on the take page. */
+	description: text('description'),
+	/** Keep the description pinned at the top while scrolling the group's questions. */
+	pinDescription: integer('pin_description', { mode: 'boolean' }).notNull().default(false),
 	orderIndex: integer('order_index').notNull().default(0)
 });
 

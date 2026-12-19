@@ -173,6 +173,13 @@ function parseGroupId(raw: unknown): string | null | undefined {
 	return value === '' ? null : value;
 }
 
+/** Trim a group description form field; blank becomes null so it stores as "no description". */
+function normalizeGroupDescription(raw: unknown): string | null {
+	if (typeof raw !== 'string') return null;
+	const trimmed = raw.trim();
+	return trimmed === '' ? null : trimmed;
+}
+
 /** Groups must belong to the same quiz as the question they are assigned to. */
 async function validateGroupAssignment(
 	quizId: string,
@@ -191,7 +198,9 @@ export async function createQuestionGroup(formData: FormData) {
 	const parsed = questionGroupCreateSchema.safeParse({
 		quizId: data.quizId,
 		name: typeof data.name === 'string' ? data.name.trim() : data.name,
-		pickCount: data.pickCount ? Number(data.pickCount) : null
+		pickCount: data.pickCount ? Number(data.pickCount) : null,
+		description: normalizeGroupDescription(data.description),
+		pinDescription: data.pinDescription === 'on'
 	});
 
 	if (!parsed.success) {
@@ -222,7 +231,9 @@ export async function updateQuestionGroup(formData: FormData) {
 	const parsed = questionGroupUpdateSchema.safeParse({
 		id: data.id,
 		name: typeof data.name === 'string' ? data.name.trim() : data.name,
-		pickCount: data.pickCount === '' || data.pickCount == null ? null : Number(data.pickCount)
+		pickCount: data.pickCount === '' || data.pickCount == null ? null : Number(data.pickCount),
+		description: normalizeGroupDescription(data.description),
+		pinDescription: data.pinDescription === 'on'
 	});
 
 	if (!parsed.success) {
@@ -231,7 +242,12 @@ export async function updateQuestionGroup(formData: FormData) {
 
 	const updated = await db
 		.update(questionGroup)
-		.set({ name: parsed.data.name, pickCount: parsed.data.pickCount })
+		.set({
+			name: parsed.data.name,
+			pickCount: parsed.data.pickCount,
+			description: parsed.data.description,
+			pinDescription: parsed.data.pinDescription
+		})
 		.where(eq(questionGroup.id, parsed.data.id))
 		.returning();
 
@@ -386,7 +402,14 @@ export async function deleteQuiz(id: string) {
 export async function duplicateQuiz(id: string) {
 	const originalQuiz = (await getQuizById(id)) as {
 		questions: any[];
-		groups: { id: string; name: string; pickCount: number | null; orderIndex: number }[];
+		groups: {
+			id: string;
+			name: string;
+			pickCount: number | null;
+			description: string | null;
+			pinDescription: boolean;
+			orderIndex: number;
+		}[];
 		[key: string]: any;
 	} | null;
 	if (!originalQuiz) {
@@ -426,6 +449,8 @@ export async function duplicateQuiz(id: string) {
 				quizId: newQuiz[0].id,
 				name: g.name,
 				pickCount: g.pickCount,
+				description: g.description ?? null,
+				pinDescription: g.pinDescription ?? false,
 				orderIndex: g.orderIndex
 			}))
 		);

@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import { Textarea } from '$lib/components/ui/textarea';
 	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
 	import QuestionMedia from '$lib/components/QuestionMedia.svelte';
+	import type { SectionGroup } from '$lib/question-selection';
 	import {
 		ChevronDown,
 		ChevronLeft,
@@ -26,6 +27,14 @@
 	const totalQuestions = data.questions.length;
 	const currentQuestion = $derived(data.questions[currentIndex]);
 	const showAllOnOnePage = data.quiz.questionDisplayMode === 'all_on_one_page';
+	// Group of the current question (one-at-a-time mode), used to render its
+	// description above the question. null when the question is ungrouped or
+	// points at a group that no longer exists.
+	const currentGroup = $derived(
+		currentQuestion?.groupId
+			? (data.groups.find((g) => g.id === currentQuestion.groupId) ?? null)
+			: null
+	);
 
 	let timeLeft = $state(
 		data.quiz.timeLimitSeconds
@@ -327,8 +336,7 @@
 				</ol>
 			</div>
 		{:else if question.type === 'fitb'}
-			<Input
-				type="text"
+			<Textarea
 				placeholder="Type your answer..."
 				value={(answers[question.id] as string) ?? ''}
 				oninput={(e) => setSingleAnswer(question.id, e.currentTarget.value)}
@@ -336,22 +344,71 @@
 		{/if}
 	{/snippet}
 
-	{#if showAllOnOnePage}
-		<div class="space-y-6">
-			{#each data.questions as question, index (question.id)}
-				<Card>
-					<CardHeader>
-						<span class="text-sm text-muted-foreground"
-							>Question {index + 1} of {totalQuestions}</span
-						>
-						<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
-					</CardHeader>
-					<CardContent class="space-y-4">
-						{@render questionBody(question)}
-					</CardContent>
-				</Card>
-			{/each}
+	{#snippet groupBanner(group: SectionGroup, sticky: boolean)}
+		<div
+			class="mb-4 rounded-lg border border-border bg-background/95 px-4 py-2.5 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/80"
+			class:sticky
+			class:top-0={sticky}
+			class:z-10={sticky}
+		>
+			<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+				{group.name}
+			</p>
+			<p class="mt-0.5 text-sm leading-snug text-foreground/90">{group.description}</p>
 		</div>
+	{/snippet}
+
+	{#if showAllOnOnePage}
+		{#if data.sections}
+			<div class="space-y-10">
+				{#each data.sections as section (section.group?.id ?? 'ungrouped')}
+					<section aria-label={section.group ? `Section: ${section.group.name}` : 'Questions'}>
+						{#if section.group}
+							<div class="mb-4">
+								<h2 class="text-base font-semibold text-foreground">{section.group.name}</h2>
+								{#if section.group.description && !section.group.pinDescription}
+									<p class="mt-1 text-sm text-muted-foreground">{section.group.description}</p>
+								{/if}
+							</div>
+							{#if section.group.description && section.group.pinDescription}
+								{@render groupBanner(section.group, true)}
+							{/if}
+						{/if}
+						<div class="space-y-6">
+							{#each section.questions as question (question.id)}
+								<Card>
+									<CardHeader>
+										<span class="text-sm text-muted-foreground"
+											>Question {question.number} of {totalQuestions}</span
+										>
+										<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
+									</CardHeader>
+									<CardContent class="space-y-4">
+										{@render questionBody(question)}
+									</CardContent>
+								</Card>
+							{/each}
+						</div>
+					</section>
+				{/each}
+			</div>
+		{:else}
+			<div class="space-y-6">
+				{#each data.questions as question, index (question.id)}
+					<Card>
+						<CardHeader>
+							<span class="text-sm text-muted-foreground"
+								>Question {index + 1} of {totalQuestions}</span
+							>
+							<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
+						</CardHeader>
+						<CardContent class="space-y-4">
+							{@render questionBody(question)}
+						</CardContent>
+					</Card>
+				{/each}
+			</div>
+		{/if}
 
 		{#if form?.error}
 			<div
@@ -379,6 +436,9 @@
 		</div>
 
 		{#if currentQuestion}
+			{#if currentGroup?.description}
+				{@render groupBanner(currentGroup, currentGroup.pinDescription)}
+			{/if}
 			<Card>
 				<CardHeader>
 					<span class="text-sm text-muted-foreground">

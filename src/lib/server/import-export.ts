@@ -37,6 +37,8 @@ export interface QuizExportData {
 	groups?: Array<{
 		name: string;
 		pickCount: number | null;
+		description: string | null;
+		pinDescription: boolean;
 		orderIndex: number;
 	}>;
 }
@@ -85,6 +87,8 @@ export async function exportQuiz(id: string): Promise<QuizExportData | null> {
 		groups: quizData.groups.map((g) => ({
 			name: g.name,
 			pickCount: g.pickCount,
+			description: g.description ?? null,
+			pinDescription: g.pinDescription ?? false,
 			orderIndex: g.orderIndex
 		}))
 	};
@@ -133,6 +137,8 @@ export async function importQuiz(jsonText: string) {
 				quizId: newQuiz[0].id,
 				name: g.name,
 				pickCount: g.pickCount ?? null,
+				description: g.description ?? null,
+				pinDescription: g.pinDescription ?? false,
 				orderIndex: g.orderIndex
 			}))
 		);

@@ -45,7 +45,8 @@
 		Eye,
 		ChevronRight,
 		Folder,
-		FolderOpen
+		FolderOpen,
+		Pin
 	} from 'lucide-svelte';
 
 	let { data, form } = $props();
@@ -75,6 +76,15 @@
 		}
 		return counts;
 	});
+
+	// Local state for the per-group "pin description" switches. The server
+	// value wins again after a save reloads the quiz data.
+	let groupPinOverrides = $state<Record<string, boolean>>({});
+	let newGroupPin = $state(false);
+
+	function isGroupPinned(group: QuizGroup): boolean {
+		return groupPinOverrides[group.id] ?? group.pinDescription;
+	}
 
 	type QuizQuestion = (typeof quiz.questions)[number];
 	type QuizGroup = NonNullable<typeof quiz.groups>[number];
@@ -598,7 +608,10 @@
 		}
 		isSaving = true;
 		return async ({ update }) => {
-			await update();
+			// reset: false — the inputs are bound to $state that survives the
+			// save; SvelteKit's default form reset would blank every field
+			// (triggering "please fill out this field" on the next save).
+			await update({ reset: false });
 			isSaving = false;
 			hasUnsavedChanges = false;
 			lastSavedAt = new Date();
@@ -778,53 +791,82 @@
 				</CardHeader>
 				<CardContent class="space-y-3">
 					{#each quiz.groups ?? [] as group (group.id)}
-						<div
-							class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-muted/30 p-3"
-						>
-							<Input
-								type="text"
-								name="name"
-								form="update-group-{group.id}"
-								value={group.name}
-								required
-								class="min-w-40 flex-1"
-								aria-label="Group name"
-							/>
-							<div class="flex items-center gap-1.5">
+						<div class="space-y-2 rounded-lg border border-border bg-muted/30 p-3">
+							<div class="flex flex-wrap items-center gap-2">
 								<Input
-									type="number"
-									name="pickCount"
+									type="text"
+									name="name"
 									form="update-group-{group.id}"
-									min="1"
-									max={groupQuestionCounts[group.id] ?? undefined}
-									value={group.pickCount ?? ''}
-									placeholder="All"
-									class="w-20"
-									aria-label="Questions picked per attempt"
+									value={group.name}
+									required
+									class="min-w-40 flex-1"
+									aria-label="Group name"
 								/>
-								<span class="text-xs whitespace-nowrap text-muted-foreground">
-									of {groupQuestionCounts[group.id] ?? 0} picked
-								</span>
+								<div class="flex items-center gap-1.5">
+									<Input
+										type="number"
+										name="pickCount"
+										form="update-group-{group.id}"
+										min="1"
+										max={groupQuestionCounts[group.id] ?? undefined}
+										value={group.pickCount ?? ''}
+										placeholder="All"
+										class="w-20"
+										aria-label="Questions picked per attempt"
+									/>
+									<span class="text-xs whitespace-nowrap text-muted-foreground">
+										of {groupQuestionCounts[group.id] ?? 0} picked
+									</span>
+								</div>
+								<div class="ml-auto flex items-center gap-1">
+									<Button type="submit" form="update-group-{group.id}" variant="ghost" size="sm"
+										>Save</Button
+									>
+									<Button
+										type="submit"
+										form="update-group-{group.id}"
+										formaction="?/deleteGroup"
+										variant="ghost"
+										size="icon-sm"
+										onclick={(e) => {
+											if (!confirm('Delete this group? Its questions will become ungrouped.')) {
+												e.preventDefault();
+											}
+										}}
+									>
+										<Trash2 class="size-4 text-destructive" />
+										<span class="sr-only">Delete group</span>
+									</Button>
+								</div>
 							</div>
-							<div class="ml-auto flex items-center gap-1">
-								<Button type="submit" form="update-group-{group.id}" variant="ghost" size="sm"
-									>Save</Button
-								>
-								<Button
-									type="submit"
+							<div class="flex flex-wrap items-center gap-2">
+								<Input
+									type="text"
+									name="description"
 									form="update-group-{group.id}"
-									formaction="?/deleteGroup"
-									variant="ghost"
-									size="icon-sm"
-									onclick={(e) => {
-										if (!confirm('Delete this group? Its questions will become ungrouped.')) {
-											e.preventDefault();
-										}
-									}}
-								>
-									<Trash2 class="size-4 text-destructive" />
-									<span class="sr-only">Delete group</span>
-								</Button>
+									value={group.description ?? ''}
+									maxlength={2000}
+									placeholder="Description (optional) — shown with the group's questions"
+									class="min-w-40 flex-1"
+									aria-label="Group description"
+								/>
+								<div class="flex items-center gap-2 pr-1">
+									<Switch
+										checked={isGroupPinned(group)}
+										onCheckedChange={(v: boolean) => {
+											groupPinOverrides[group.id] = v;
+											groupPinOverrides = { ...groupPinOverrides };
+										}}
+										aria-label="Pin description to the top while scrolling"
+									/>
+									<input
+										type="hidden"
+										name="pinDescription"
+										form="update-group-{group.id}"
+										value={isGroupPinned(group) ? 'on' : ''}
+									/>
+									<span class="text-xs whitespace-nowrap text-muted-foreground">Pin to top</span>
+								</div>
 							</div>
 						</div>
 					{:else}
@@ -863,6 +905,30 @@
 							Add Group
 						</Button>
 					</div>
+					<div class="flex flex-wrap items-center gap-2">
+						<Input
+							type="text"
+							name="description"
+							form="create-group-form"
+							maxlength={2000}
+							placeholder="Description (optional) — shown with the group's questions"
+							class="min-w-40 flex-1"
+							aria-label="New group description"
+						/>
+						<div class="flex items-center gap-2 pr-1">
+							<Switch
+								bind:checked={newGroupPin}
+								aria-label="Pin description to the top while scrolling"
+							/>
+							<input
+								type="hidden"
+								name="pinDescription"
+								form="create-group-form"
+								value={newGroupPin ? 'on' : ''}
+							/>
+							<span class="text-xs whitespace-nowrap text-muted-foreground">Pin to top</span>
+						</div>
+					</div>
 					{#if (quiz.groups?.length ?? 0) >= MAX_QUESTION_GROUPS_PER_QUIZ}
 						<p class="text-xs text-muted-foreground">
 							Group limit reached — a quiz can have at most {MAX_QUESTION_GROUPS_PER_QUIZ} groups.
@@ -870,7 +936,8 @@
 					{/if}
 					<p class="text-xs text-muted-foreground">
 						Pick count: randomly serve that many of the group's questions per attempt. Leave empty
-						to serve every question in the group.
+						to serve every question in the group. The description appears above the group's
+						questions on the take page; pin it to keep it visible while scrolling.
 					</p>
 				</CardContent>
 			</Card>
@@ -1255,8 +1322,20 @@
 		method="POST"
 		action="?/updateGroup"
 		use:enhance={() => {
-			return async ({ update }) => {
-				await update();
+			return async ({ result, update }) => {
+				// reset: false — keep the row's values visible; resetting would
+				// blank the (required) name input until the next data reload.
+				await update({ reset: false });
+				// Drop only this group's local switch override so the saved
+				// server value shows. Clearing every override would discard
+				// pending "pin to top" toggles on other groups, and clearing
+				// on a failed save would revert the toggle even though nothing
+				// was persisted.
+				if (result.type === 'success') {
+					groupPinOverrides = Object.fromEntries(
+						Object.entries(groupPinOverrides).filter(([id]) => id !== group.id)
+					);
+				}
 			};
 		}}
 	>
@@ -1268,8 +1347,9 @@
 	method="POST"
 	action="?/createGroup"
 	use:enhance={() => {
-		return async ({ update }) => {
+		return async ({ result, update }) => {
 			await update();
+			if (result.type === 'success') newGroupPin = false;
 		};
 	}}
 >
@@ -1383,6 +1463,12 @@
 				<FolderOpen class="size-4 shrink-0 text-muted-foreground" />
 			{/if}
 			<span class="truncate text-sm font-medium text-foreground">{item.group.name}</span>
+			{#if item.group.pinDescription}
+				<span title="Description pinned to top on the take page" class="inline-flex shrink-0">
+					<Pin class="size-3 text-muted-foreground" aria-hidden="true" />
+					<span class="sr-only">Description pinned to top</span>
+				</span>
+			{/if}
 			<Badge variant="secondary" class="text-xs">
 				{count}
 				{count === 1 ? 'question' : 'questions'}
@@ -1391,6 +1477,14 @@
 				<Badge variant="outline" class="text-xs">picks {item.group.pickCount}</Badge>
 			{/if}
 		</div>
+		{#if item.group.description}
+			<p
+				class="truncate px-3 pb-2 pl-10 text-xs text-muted-foreground"
+				title={item.group.description}
+			>
+				{item.group.description}
+			</p>
+		{/if}
 		{#if !collapsed}
 			<div class="space-y-2 pr-3 pb-3 pl-10" role="group">
 				{#each item.questions as q, j (q.id)}

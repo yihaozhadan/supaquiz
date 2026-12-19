@@ -7,7 +7,8 @@ import {
 	createQuestion,
 	deleteQuestionGroup,
 	listQuestionGroups,
-	reorderQuestions
+	reorderQuestions,
+	updateQuestionGroup
 } from './quiz-actions';
 import { MAX_QUESTION_GROUPS_PER_QUIZ } from '$lib/constants';
 import { resolveSessionQuestions } from './session-questions';
@@ -47,6 +48,8 @@ beforeAll(() => {
 			quiz_id text NOT NULL REFERENCES quiz(id) ON DELETE cascade,
 			name text NOT NULL,
 			pick_count integer,
+			description text,
+			pin_description integer DEFAULT false NOT NULL,
 			order_index integer DEFAULT 0 NOT NULL
 		);
 		CREATE TABLE question (
@@ -93,9 +96,41 @@ describe('question groups', () => {
 		const groups = await listQuestionGroups(q.id);
 		expect(groups).toHaveLength(1);
 		expect(groups[0]).toMatchObject({ name: 'Geography', pickCount: 2, quizId: q.id });
+		// Description and pinning default to unset when the form omits them.
+		expect(groups[0]).toMatchObject({ description: null, pinDescription: false });
 
 		await deleteQuestionGroup(groups[0].id);
 		expect(await listQuestionGroups(q.id)).toHaveLength(0);
+	});
+
+	it('stores and updates a group description with the pin option', async () => {
+		const q = await seedQuiz();
+
+		const fd = new FormData();
+		fd.append('quizId', q.id);
+		fd.append('name', 'Reading');
+		fd.append('description', '  Read each passage, then answer its questions.  ');
+		fd.append('pinDescription', 'on');
+		const created = await createQuestionGroup(fd);
+
+		expect(created.success).toBe(true);
+		const groups = await listQuestionGroups(q.id);
+		expect(groups[0]).toMatchObject({
+			name: 'Reading',
+			description: 'Read each passage, then answer its questions.',
+			pinDescription: true
+		});
+
+		// Update clears the description and unpins the group.
+		const updateFd = new FormData();
+		updateFd.append('id', groups[0].id);
+		updateFd.append('name', 'Reading');
+		updateFd.append('description', '   ');
+		const updated = await updateQuestionGroup(updateFd);
+
+		expect(updated.success).toBe(true);
+		const [after] = await listQuestionGroups(q.id);
+		expect(after).toMatchObject({ description: null, pinDescription: false });
 	});
 
 	it('assigns a question to a group and rejects foreign groups', async () => {

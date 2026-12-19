@@ -1,7 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
-import { question, quiz } from '$lib/server/db/schema';
+import { question, questionGroup, quiz } from '$lib/server/db/schema';
 import {
 	checkQuizAvailability,
 	gradePreviewAttempt,
@@ -13,6 +13,7 @@ import { clearSessionQuestions, resolveSessionQuestions } from '$lib/server/sess
 import { clearDraft, getDraft } from '$lib/server/draft-store';
 import { savePreviewAttempt } from '$lib/server/preview-store';
 import { verifySession } from '$lib/server/auth';
+import { buildQuestionSections, type SectionGroup } from '$lib/question-selection';
 import type { Actions, PageServerLoad } from './$types';
 
 function seededShuffle<T>(items: T[], seed: string): T[] {
@@ -86,6 +87,7 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 				type: normalized.type,
 				text: normalized.text,
 				mediaUrl: normalized.mediaUrl,
+				groupId: normalized.groupId,
 				options:
 					normalized.type === 'ordering' && optionItems
 						? shuffleOrderingOptions(
@@ -97,6 +99,27 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 				codeSnippet: normalized.codeSnippet
 			};
 		});
+
+	// In "all on one page" mode, questions of the same group are rendered as a
+	// section so the group stays together on the page (ungrouped first, then
+	// groups in configured order). null falls back to the flat list.
+	const groups = await db.query.questionGroup.findMany({
+		where: eq(questionGroup.quizId, params.id),
+		orderBy: [asc(questionGroup.orderIndex)]
+	});
+	const sections =
+		quizData.questionDisplayMode === 'all_on_one_page'
+			? buildQuestionSections(orderedQuestions, groups)
+			: null;
+	// Group metadata is always served so the take page can show each question's
+	// group name/description. In one-at-a-time mode there are no sections, so
+	// the client maps the current question to its group here.
+	const groupInfo: SectionGroup[] = groups.map((g) => ({
+		id: g.id,
+		name: g.name,
+		description: g.description,
+		pinDescription: g.pinDescription
+	}));
 
 	const draft = getDraft(params.id, session.participantKey);
 
@@ -110,6 +133,8 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 		},
 		preview: session.preview === true,
 		questions: orderedQuestions,
+		sections,
+		groups: groupInfo,
 		startedAt: session.startedAt,
 		draftAnswers: draft ?? {}
 	};

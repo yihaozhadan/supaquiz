@@ -73,7 +73,17 @@ describe('Quiz Import/Export', () => {
 						groupId: 'g1'
 					}
 				],
-				groups: [{ id: 'g1', quizId: 'quiz-1', name: 'Basics', pickCount: 1, orderIndex: 0 }]
+				groups: [
+					{
+						id: 'g1',
+						quizId: 'quiz-1',
+						name: 'Basics',
+						pickCount: 1,
+						description: 'Start with the fundamentals.',
+						pinDescription: true,
+						orderIndex: 0
+					}
+				]
 			} as any);
 
 			const result = await exportQuiz('quiz-1');
@@ -83,7 +93,15 @@ describe('Quiz Import/Export', () => {
 			expect(result?.questions).toHaveLength(1);
 			expect(result?.questions[0].text).toBe('Is this true?');
 			expect(result?.questions[0].groupName).toBe('Basics');
-			expect(result?.groups).toEqual([{ name: 'Basics', pickCount: 1, orderIndex: 0 }]);
+			expect(result?.groups).toEqual([
+				{
+					name: 'Basics',
+					pickCount: 1,
+					description: 'Start with the fundamentals.',
+					pinDescription: true,
+					orderIndex: 0
+				}
+			]);
 			// Quiz/question ids and status should not be present in export
 			expect((result?.quiz as any).id).toBeUndefined();
 			expect((result?.questions[0] as any).id).toBeUndefined();
@@ -323,7 +341,15 @@ describe('Quiz Import/Export', () => {
 						groupName: 'Missing Group'
 					}
 				],
-				groups: [{ name: 'Basics', pickCount: 2, orderIndex: 0 }]
+				groups: [
+					{
+						name: 'Basics',
+						pickCount: 2,
+						description: 'Round-tripped description.',
+						pinDescription: true,
+						orderIndex: 0
+					}
+				]
 			};
 
 			const result = await importQuiz(JSON.stringify(exportData));
@@ -334,7 +360,9 @@ describe('Quiz Import/Export', () => {
 			expect(insertedGroups[0]).toMatchObject({
 				quizId: 'new-quiz-id',
 				name: 'Basics',
-				pickCount: 2
+				pickCount: 2,
+				description: 'Round-tripped description.',
+				pinDescription: true
 			});
 			expect(insertedQuestions[0].groupId).toBe(insertedGroups[0].id);
 			expect(insertedQuestions[1].groupId).toBeNull();
