@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import type { ResolvedPathname } from '$app/types';
@@ -61,6 +62,16 @@
 
 	let deleteDialogOpen = $state(false);
 	let fileToDelete = $state<FileItem | null>(null);
+
+	const handleDeleteSubmit: SubmitFunction = () => {
+		return async ({ result }) => {
+			if (result.type === 'success') {
+				deleteDialogOpen = false;
+				fileToDelete = null;
+				await refreshAll();
+			}
+		};
+	};
 
 	const kindIcons: Record<FileKind, typeof FileImage> = {
 		image: FileImage,
@@ -233,7 +244,7 @@
 	<!-- Grid view (6.7.2) -->
 	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 		{#each filteredFiles as file (file.relativePath)}
-			{@const Icon = kindIcons[file.kind]}
+			{const Icon = $derived(kindIcons[file.kind])}
 			<Card
 				class="group relative overflow-hidden transition-shadow duration-200 hover:shadow-md
 					{file.orphaned ? 'ring-1 ring-amber-300 dark:ring-amber-700' : ''}"
@@ -311,7 +322,7 @@
 		bind:currentPage
 	>
 		{#snippet cell({ row: file, column })}
-			{@const Icon = kindIcons[file.kind]}
+			{const Icon = $derived(kindIcons[file.kind])}
 			{#if column.id === 'name'}
 				<div class="flex min-w-0 items-center gap-2">
 					<Icon class="size-4 shrink-0 text-muted-foreground" />
@@ -389,19 +400,7 @@
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel onclick={() => (fileToDelete = null)}>Cancel</AlertDialog.Cancel>
 			<AlertDialog.Action>
-				<form
-					method="POST"
-					action="?/delete"
-					use:enhance={() => {
-						return async ({ result }) => {
-							if (result.type === 'success') {
-								deleteDialogOpen = false;
-								fileToDelete = null;
-								await refreshAll();
-							}
-						};
-					}}
-				>
+				<form method="POST" action="?/delete" {@attach enhanceAttachment(handleDeleteSubmit)}>
 					<input type="hidden" name="relativePath" value={fileToDelete?.relativePath} />
 					<button type="submit" class="w-full">Delete</button>
 				</form>

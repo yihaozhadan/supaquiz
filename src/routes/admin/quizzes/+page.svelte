@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import { resolve } from '$app/paths';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -43,6 +44,14 @@
 	let pageSize = $state(10);
 	let deleteDialogOpen = $state(false);
 	let quizToDelete = $state<{ id: string; title: string } | null>(null);
+
+	const handleDeleteSubmit: SubmitFunction = () => {
+		deleteDialogOpen = false;
+		quizToDelete = null;
+		return async ({ update }) => {
+			await update();
+		};
+	};
 
 	interface Quiz {
 		id: string;
@@ -187,8 +196,8 @@
 					{/if}
 				</div>
 			{:else if column.id === 'status'}
-				{@const config = statusConfig[quiz.effectiveStatus] ?? statusConfig.draft}
-				{@const hint = statusHint(quiz)}
+				{const config = $derived(statusConfig[quiz.effectiveStatus] ?? statusConfig.draft)}
+				{const hint = $derived(statusHint(quiz))}
 				<div class="space-y-1">
 					<Badge variant={config.variant} class={config.class}>
 						{#if quiz.effectiveStatus === 'scheduled'}
@@ -314,17 +323,7 @@
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel onclick={() => (quizToDelete = null)}>Cancel</AlertDialog.Cancel>
 			<AlertDialog.Action>
-				<form
-					method="POST"
-					action="?/delete"
-					use:enhance={() => {
-						deleteDialogOpen = false;
-						quizToDelete = null;
-						return async ({ update }) => {
-							await update();
-						};
-					}}
-				>
+				<form method="POST" action="?/delete" {@attach enhanceAttachment(handleDeleteSubmit)}>
 					<input type="hidden" name="id" value={quizToDelete?.id} />
 					<button type="submit" class="w-full">Delete</button>
 				</form>

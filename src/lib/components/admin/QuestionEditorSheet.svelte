@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import { refreshAll } from '$app/navigation';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
@@ -383,6 +384,22 @@
 		isSubmitting = false;
 		open = false;
 	}
+
+	const handleSubmit: SubmitFunction = () => {
+		isSubmitting = true;
+		submitError = null;
+		return async ({ result, update }) => {
+			isSubmitting = false;
+			if (result.type === 'failure') {
+				const data = await result.data;
+				submitError = (data as { error?: string })?.error || 'Failed to save question';
+			} else {
+				await update();
+				await refreshAll();
+				handleSubmitSuccess();
+			}
+		};
+	};
 </script>
 
 <Sheet.Root bind:open>
@@ -414,21 +431,7 @@
 			method="POST"
 			action={isEdit ? '?/updateQuestion' : '?/createQuestion'}
 			enctype="multipart/form-data"
-			use:enhance={() => {
-				isSubmitting = true;
-				submitError = null;
-				return async ({ result, update }) => {
-					isSubmitting = false;
-					if (result.type === 'failure') {
-						const data = await result.data;
-						submitError = (data as { error?: string })?.error || 'Failed to save question';
-					} else {
-						await update();
-						await refreshAll();
-						handleSubmitSuccess();
-					}
-				};
-			}}
+			{@attach enhanceAttachment(handleSubmit)}
 			class="flex flex-col gap-5 p-4"
 		>
 			<input type="hidden" name="quizId" value={quizId} />

@@ -25,7 +25,7 @@
 	aria-live="polite"
 >
 	{#each $toasts as toast (toast.id)}
-		{@const Icon = icons[toast.type]}
+		{const Icon = $derived(icons[toast.type])}
 		<div
 			animate:flip
 			in:fly={{ y: 20, duration: 200 }}

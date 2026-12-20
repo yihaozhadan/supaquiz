@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import {
 		Card,
 		CardContent,
@@ -26,6 +27,13 @@
 		const input = event.target as HTMLInputElement;
 		fileName = input.files?.[0]?.name ?? null;
 	}
+
+	const handleSubmit: SubmitFunction = () => {
+		isSubmitting = true;
+		return async ({ result }) => {
+			if (result.type !== 'redirect') isSubmitting = false;
+		};
+	};
 </script>
 
 <PageHeader title="Import Quiz" description="Import a quiz from a previously exported JSON file">
@@ -39,12 +47,7 @@
 	method="POST"
 	enctype="multipart/form-data"
 	class="space-y-6"
-	use:enhance={() => {
-		isSubmitting = true;
-		return async ({ result }) => {
-			if (result.type !== 'redirect') isSubmitting = false;
-		};
-	}}
+	{@attach enhanceAttachment(handleSubmit)}
 >
 	<Card>
 		<CardHeader>

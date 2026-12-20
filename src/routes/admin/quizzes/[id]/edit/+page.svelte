@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { flushSync } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import { refreshAll } from '$app/navigation';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
@@ -323,30 +324,9 @@
 		dropLocation.itemIndex === itemIndex &&
 		dropLocation.memberIndex === memberIndex;
 
-	let title = $state(quiz.title);
-	let description = $state(quiz.description);
-	let password = $state(quiz.password || '');
-
-	let timeLimitMinutes = $state(
-		quiz.timeLimitSeconds != null
-			? String(Math.round((quiz.timeLimitSeconds / 60) * 100) / 100)
-			: ''
-	);
-
-	const timeLimitSecondsValue = $derived(
-		timeLimitMinutes !== '' && Number.isFinite(Number(timeLimitMinutes))
-			? String(Math.round(Number(timeLimitMinutes) * 60))
-			: ''
-	);
-	let maxAttempts = $state(quiz.maxAttempts?.toString() || '1');
-	let unlimitedAttempts = $state(quiz.maxAttempts == null);
-	let maxParticipants = $state(quiz.maxParticipants?.toString() || '');
-	let questionsPerAttempt = $state(quiz.questionsPerAttempt?.toString() || '');
-	let shuffleQuestions = $state(quiz.shuffleQuestions);
-	let allowBackNavigation = $state(quiz.allowBackNavigation);
-	let isVisibleAfterExpiry = $state(quiz.isVisibleAfterExpiry ?? true);
-	let questionDisplayMode = $state(quiz.questionDisplayMode);
-	let revealAnswersAfter = $state(quiz.revealAnswersAfter);
+	// The form fields are a one-time snapshot of the loaded quiz: later data
+	// refreshes (e.g. after a save) must not clobber in-progress edits, so the
+	// reads happen once inside this helper instead of reactively.
 	// datetime-local inputs work in local time; toISOString() would show UTC.
 	function toLocalInputValue(value: Date | string | null): string {
 		if (!value) return '';
@@ -354,8 +334,53 @@
 		const pad = (n: number) => String(n).padStart(2, '0');
 		return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 	}
-	let activateAt = $state(toLocalInputValue(quiz.activateAt));
-	let expireAt = $state(toLocalInputValue(quiz.expireAt));
+
+	function initialFormState() {
+		return {
+			title: quiz.title,
+			description: quiz.description,
+			password: quiz.password || '',
+			timeLimitMinutes:
+				quiz.timeLimitSeconds != null
+					? String(Math.round((quiz.timeLimitSeconds / 60) * 100) / 100)
+					: '',
+			maxAttempts: quiz.maxAttempts?.toString() || '1',
+			unlimitedAttempts: quiz.maxAttempts == null,
+			maxParticipants: quiz.maxParticipants?.toString() || '',
+			questionsPerAttempt: quiz.questionsPerAttempt?.toString() || '',
+			shuffleQuestions: quiz.shuffleQuestions,
+			allowBackNavigation: quiz.allowBackNavigation,
+			isVisibleAfterExpiry: quiz.isVisibleAfterExpiry ?? true,
+			questionDisplayMode: quiz.questionDisplayMode,
+			revealAnswersAfter: quiz.revealAnswersAfter,
+			activateAt: toLocalInputValue(quiz.activateAt),
+			expireAt: toLocalInputValue(quiz.expireAt)
+		};
+	}
+
+	const initialForm = initialFormState();
+
+	let title = $state(initialForm.title);
+	let description = $state(initialForm.description);
+	let password = $state(initialForm.password);
+	let timeLimitMinutes = $state(initialForm.timeLimitMinutes);
+
+	const timeLimitSecondsValue = $derived(
+		timeLimitMinutes !== '' && Number.isFinite(Number(timeLimitMinutes))
+			? String(Math.round(Number(timeLimitMinutes) * 60))
+			: ''
+	);
+	let maxAttempts = $state(initialForm.maxAttempts);
+	let unlimitedAttempts = $state(initialForm.unlimitedAttempts);
+	let maxParticipants = $state(initialForm.maxParticipants);
+	let questionsPerAttempt = $state(initialForm.questionsPerAttempt);
+	let shuffleQuestions = $state(initialForm.shuffleQuestions);
+	let allowBackNavigation = $state(initialForm.allowBackNavigation);
+	let isVisibleAfterExpiry = $state(initialForm.isVisibleAfterExpiry);
+	let questionDisplayMode = $state(initialForm.questionDisplayMode);
+	let revealAnswersAfter = $state(initialForm.revealAnswersAfter);
+	let activateAt = $state(initialForm.activateAt);
+	let expireAt = $state(initialForm.expireAt);
 
 	const scheduleError = $derived(validateSchedule(activateAt || null, expireAt || null));
 
@@ -570,6 +595,61 @@
 			}
 		}
 	});
+
+	// Form submit handlers, attached via {@attach enhanceAttachment(...)}.
+
+	const handleUpdateSubmit: SubmitFunction = ({ cancel }) => {
+		if (scheduleError) {
+			toasts.error(scheduleError);
+			cancel();
+			return;
+		}
+		isSaving = true;
+		return async ({ update }) => {
+			// reset: false — the inputs are bound to $state that survives the
+			// save; SvelteKit's default form reset would blank every field
+			// (triggering "please fill out this field" on the next save).
+			await update({ reset: false });
+			isSaving = false;
+			hasUnsavedChanges = false;
+			lastSavedAt = new Date();
+		};
+	};
+
+	function updateGroupSubmit(groupId: string): SubmitFunction {
+		return () => {
+			return async ({ result, update }) => {
+				// reset: false — keep the row's values visible; resetting would
+				// blank the (required) name input until the next data reload.
+				await update({ reset: false });
+				// Drop only this group's local switch override so the saved
+				// server value shows. Clearing every override would discard
+				// pending "pin to top" toggles on other groups, and clearing
+				// on a failed save would revert the toggle even though nothing
+				// was persisted.
+				if (result.type === 'success') {
+					groupPinOverrides = Object.fromEntries(
+						Object.entries(groupPinOverrides).filter(([id]) => id !== groupId)
+					);
+				}
+			};
+		};
+	}
+
+	const handleCreateGroupSubmit: SubmitFunction = () => {
+		return async ({ result, update }) => {
+			await update();
+			if (result.type === 'success') newGroupPin = false;
+		};
+	};
+
+	const handleDeleteQuestionSubmit: SubmitFunction = () => {
+		return async ({ update }) => {
+			await update();
+			deleteDialogOpen = false;
+			questionToDelete = null;
+		};
+	};
 </script>
 
 <PageHeader title="Edit Quiz" description={quiz.title}>
@@ -606,23 +686,7 @@
 	method="POST"
 	action="?/update"
 	oninvalidcapture={revealInvalidField}
-	use:enhance={({ cancel }) => {
-		if (scheduleError) {
-			toasts.error(scheduleError);
-			cancel();
-			return;
-		}
-		isSaving = true;
-		return async ({ update }) => {
-			// reset: false — the inputs are bound to $state that survives the
-			// save; SvelteKit's default form reset would blank every field
-			// (triggering "please fill out this field" on the next save).
-			await update({ reset: false });
-			isSaving = false;
-			hasUnsavedChanges = false;
-			lastSavedAt = new Date();
-		};
-	}}
+	{@attach enhanceAttachment(handleUpdateSubmit)}
 >
 	<input type="hidden" name="id" value={quiz.id} />
 	<input type="hidden" name="intakeFormSchema" value={intakeFormJson} />
@@ -990,8 +1054,14 @@
 
 									<div class="grid flex-1 grid-cols-1 gap-3 sm:grid-cols-3">
 										<div class="space-y-1.5">
-											<label class="text-xs font-medium text-muted-foreground">Field Name</label>
+											<label
+												for={`intake-name-${index}`}
+												class="text-xs font-medium text-muted-foreground"
+											>
+												Field Name
+											</label>
 											<Input
+												id={`intake-name-${index}`}
 												type="text"
 												value={field.name}
 												placeholder="e.g. Full Name"
@@ -1003,7 +1073,12 @@
 											/>
 										</div>
 										<div class="space-y-1.5">
-											<label class="text-xs font-medium text-muted-foreground">Type</label>
+											<label
+												for={`intake-type-${index}`}
+												class="text-xs font-medium text-muted-foreground"
+											>
+												Type
+											</label>
 											<Select.Root
 												type="single"
 												value={field.type}
@@ -1013,7 +1088,7 @@
 													markChanged();
 												}}
 											>
-												<Select.Trigger class="w-full">
+												<Select.Trigger id={`intake-type-${index}`} class="w-full">
 													{field.type === 'text'
 														? 'Text'
 														: field.type === 'email'
@@ -1032,6 +1107,7 @@
 										</div>
 										<div class="flex items-center gap-2 pt-6">
 											<Switch
+												id={`intake-required-${index}`}
 												checked={field.required}
 												onCheckedChange={(v: boolean) => {
 													intakeFields[index].required = v;
@@ -1039,7 +1115,9 @@
 													markChanged();
 												}}
 											/>
-											<label class="text-sm text-foreground">Required</label>
+											<label for={`intake-required-${index}`} class="text-sm text-foreground">
+												Required
+											</label>
 										</div>
 									</div>
 
@@ -1328,23 +1406,7 @@
 		id="update-group-{group.id}"
 		method="POST"
 		action="?/updateGroup"
-		use:enhance={() => {
-			return async ({ result, update }) => {
-				// reset: false — keep the row's values visible; resetting would
-				// blank the (required) name input until the next data reload.
-				await update({ reset: false });
-				// Drop only this group's local switch override so the saved
-				// server value shows. Clearing every override would discard
-				// pending "pin to top" toggles on other groups, and clearing
-				// on a failed save would revert the toggle even though nothing
-				// was persisted.
-				if (result.type === 'success') {
-					groupPinOverrides = Object.fromEntries(
-						Object.entries(groupPinOverrides).filter(([id]) => id !== group.id)
-					);
-				}
-			};
-		}}
+		{@attach enhanceAttachment(updateGroupSubmit(group.id))}
 	>
 		<input type="hidden" name="id" value={group.id} />
 	</form>
@@ -1353,12 +1415,7 @@
 	id="create-group-form"
 	method="POST"
 	action="?/createGroup"
-	use:enhance={() => {
-		return async ({ result, update }) => {
-			await update();
-			if (result.type === 'success') newGroupPin = false;
-		};
-	}}
+	{@attach enhanceAttachment(handleCreateGroupSubmit)}
 >
 	<input type="hidden" name="quizId" value={quiz.id} />
 </form>
@@ -1369,12 +1426,15 @@
 	memberIndex: number | null,
 	groupSize: number | null
 )}
-	{@const flatIndex = flatIndexById[q.id] ?? 0}
-	{@const prevSlot = flatQuestionSlots[flatIndex - 1]}
-	{@const nextSlot = flatQuestionSlots[flatIndex + 1]}
-	{@const canMoveUp = memberIndex == null ? prevSlot?.memberIndex === null : memberIndex > 0}
-	{@const canMoveDown =
-		memberIndex == null ? nextSlot?.memberIndex === null : memberIndex < (groupSize ?? 0) - 1}
+	{const flatIndex = $derived(flatIndexById[q.id] ?? 0)}
+	{const prevSlot = $derived(flatQuestionSlots[flatIndex - 1])}
+	{const nextSlot = $derived(flatQuestionSlots[flatIndex + 1])}
+	{const canMoveUp = $derived(
+		memberIndex == null ? prevSlot?.memberIndex === null : memberIndex > 0
+	)}
+	{const canMoveDown = $derived(
+		memberIndex == null ? nextSlot?.memberIndex === null : memberIndex < (groupSize ?? 0) - 1
+	)}
 	<div
 		role="listitem"
 		draggable="true"
@@ -1439,8 +1499,8 @@
 {/snippet}
 
 {#snippet groupSection(item: Extract<TreeItem, { type: 'group' }>, itemIndex: number)}
-	{@const count = item.questions.length}
-	{@const collapsed = collapsedGroups.has(item.group.id)}
+	{const count = $derived(item.questions.length)}
+	{const collapsed = $derived(collapsedGroups.has(item.group.id))}
 	<div
 		role="listitem"
 		class="rounded-lg border border-border bg-muted/40 transition-shadow {dropLocation?.kind ===
@@ -1530,13 +1590,7 @@
 				<form
 					method="POST"
 					action="?/deleteQuestion"
-					use:enhance={() => {
-						return async ({ update }) => {
-							await update();
-							deleteDialogOpen = false;
-							questionToDelete = null;
-						};
-					}}
+					{@attach enhanceAttachment(handleDeleteQuestionSubmit)}
 				>
 					<input type="hidden" name="id" value={questionToDelete?.id} />
 					<button type="submit" class="w-full text-destructive">Delete</button>

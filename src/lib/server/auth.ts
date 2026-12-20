@@ -53,5 +53,10 @@ export async function verifySession(cookies: Cookies) {
 }
 
 export function deleteSession(cookies: Cookies) {
-	cookies.delete(SESSION_COOKIE_NAME, { path: '/' });
+	cookies.delete(SESSION_COOKIE_NAME, {
+		httpOnly: true,
+		path: '/',
+		secure: cookieSecure,
+		sameSite: 'lax'
+	});
 }

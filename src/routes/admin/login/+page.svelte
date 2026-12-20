@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import {
 		Card,
 		CardContent,
@@ -16,6 +17,16 @@
 
 	let isSubmitting = $state(false);
 	let password = $state('');
+
+	const handleSubmit: SubmitFunction = () => {
+		isSubmitting = true;
+		return async ({ result, update }) => {
+			await update();
+			if (result.type === 'redirect') return;
+			if (result.type === 'failure') password = '';
+			isSubmitting = false;
+		};
+	};
 </script>
 
 <div
@@ -30,19 +41,7 @@
 			<CardDescription>Sign in to manage your quizzes</CardDescription>
 		</CardHeader>
 		<CardContent>
-			<form
-				method="POST"
-				class="space-y-4"
-				use:enhance={() => {
-					isSubmitting = true;
-					return async ({ result, update }) => {
-						await update();
-						if (result.type === 'redirect') return;
-						if (result.type === 'failure') password = '';
-						isSubmitting = false;
-					};
-				}}
-			>
+			<form method="POST" class="space-y-4" {@attach enhanceAttachment(handleSubmit)}>
 				<div class="space-y-2">
 					<Label for="username">Username</Label>
 					<Input

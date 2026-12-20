@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import {
 		Card,
 		CardContent,
@@ -17,6 +18,14 @@
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
 	let isSubmitting = $state(false);
+
+	const handleSubmit: SubmitFunction = () => {
+		isSubmitting = true;
+		return async ({ update }) => {
+			await update();
+			isSubmitting = false;
+		};
+	};
 
 	const blockedMessages: Record<string, string> = {
 		not_started: 'This quiz has not started yet. Please check back later.',
@@ -93,13 +102,7 @@
 					method="POST"
 					action="?/password"
 					class="space-y-4"
-					use:enhance={() => {
-						isSubmitting = true;
-						return async ({ update }) => {
-							await update();
-							isSubmitting = false;
-						};
-					}}
+					{@attach enhanceAttachment(handleSubmit)}
 				>
 					<div class="space-y-2">
 						<Label for="password">Password</Label>
@@ -214,7 +217,7 @@
 								<Label>Correct order</Label>
 								<ol class="space-y-2">
 									{#each Array.isArray(question.correctAnswer) ? question.correctAnswer : [] as optionId, index (optionId)}
-										{@const option = question.options?.find((o) => o.id === optionId)}
+										{const option = $derived(question.options?.find((o) => o.id === optionId))}
 										<li
 											class="flex items-center gap-3 rounded-md border border-green-500 bg-green-500/10 p-3"
 										>
@@ -292,13 +295,7 @@
 					method="POST"
 					action="?/intake"
 					class="space-y-4"
-					use:enhance={() => {
-						isSubmitting = true;
-						return async ({ update }) => {
-							await update();
-							isSubmitting = false;
-						};
-					}}
+					{@attach enhanceAttachment(handleSubmit)}
 				>
 					{#if data.preview}
 						<input type="hidden" name="preview" value="1" />

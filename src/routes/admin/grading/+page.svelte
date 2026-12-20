@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import { refreshAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import PageHeader from '#lib/components/admin/PageHeader.svelte';
@@ -49,6 +50,20 @@
 			minute: '2-digit'
 		});
 	}
+
+	function gradeSubmit(reviewId: string): SubmitFunction {
+		return () => {
+			submittingId = reviewId;
+			return async ({ result, update }) => {
+				if (result.type === 'success') {
+					await update();
+					await refreshAll();
+				} else {
+					submittingId = null;
+				}
+			};
+		};
+	}
 </script>
 
 <PageHeader
@@ -88,7 +103,7 @@
 {:else}
 	<div class="space-y-4">
 		{#each data.queue as item (item.reviewId)}
-			{@const collapsed = collapsedReviews.has(item.reviewId)}
+			{const collapsed = $derived(collapsedReviews.has(item.reviewId))}
 			<Card>
 				<CardContent class="space-y-4 p-4">
 					<div class="flex flex-wrap items-start justify-between gap-2">
@@ -143,17 +158,7 @@
 						<form
 							method="POST"
 							action="?/grade"
-							use:enhance={() => {
-								submittingId = item.reviewId;
-								return async ({ result, update }) => {
-									if (result.type === 'success') {
-										await update();
-										await refreshAll();
-									} else {
-										submittingId = null;
-									}
-								};
-							}}
+							{@attach enhanceAttachment(gradeSubmit(item.reviewId))}
 							class="space-y-3"
 						>
 							<input type="hidden" name="id" value={item.reviewId} />

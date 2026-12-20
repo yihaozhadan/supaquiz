@@ -108,7 +108,10 @@ describe('Session Helpers', () => {
 			deleteSession(cookies);
 
 			expect(deleteCookie).toHaveBeenCalledWith('admin_session', {
-				path: '/'
+				httpOnly: true,
+				path: '/',
+				secure: false,
+				sameSite: 'lax'
 			});
 		});
 	});

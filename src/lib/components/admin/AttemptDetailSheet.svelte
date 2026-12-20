@@ -270,9 +270,9 @@
 					{:else}
 						<ol class="space-y-4">
 							{#each sortedQuestions as q, i (q.id)}
-								{@const answer = answersMap[q.id]}
-								{@const correct = isAnswerCorrect(q, answer)}
-								{@const review = q.type === 'writing' ? reviewFor(q.id) : null}
+								{const answer = $derived(answersMap[q.id])}
+								{const correct = $derived(isAnswerCorrect(q, answer))}
+								{const review = $derived(q.type === 'writing' ? reviewFor(q.id) : null)}
 								<li class="rounded-lg border border-border p-3">
 									<div class="flex items-start justify-between gap-2">
 										<p class="text-sm font-medium text-foreground">

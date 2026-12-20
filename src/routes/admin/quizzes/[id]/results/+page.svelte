@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import { refreshAll } from '$app/navigation';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -81,6 +82,15 @@
 
 	let selectedIds = $state<Set<string>>(new Set());
 	let bulkDeleteOpen = $state(false);
+
+	const handleBulkDeleteSubmit: SubmitFunction = () => {
+		return async ({ result }) => {
+			if (result.type === 'success') {
+				selectedIds = new Set();
+				await refreshAll();
+			}
+		};
+	};
 
 	let detailOpen = $state(false);
 	let activeAttempt = $state<AttemptSummary | null>(null);
@@ -412,14 +422,7 @@
 				<form
 					method="POST"
 					action="?/bulkDelete"
-					use:enhance={() => {
-						return async ({ result }) => {
-							if (result.type === 'success') {
-								selectedIds = new Set();
-								await refreshAll();
-							}
-						};
-					}}
+					{@attach enhanceAttachment(handleBulkDeleteSubmit)}
 				>
 					{#each [...selectedIds] as id (id)}
 						<input type="hidden" name="ids" value={id} />

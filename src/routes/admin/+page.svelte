@@ -190,8 +190,8 @@
 				<CardContent>
 					<div class="space-y-3">
 						{#each statusConfig as s (s.key)}
-							{@const total = data.totalQuizzes || 1}
-							{@const pct = Math.round((data.statusCounts[s.key] / total) * 100)}
+							{const total = $derived(data.totalQuizzes || 1)}
+							{const pct = $derived(Math.round((data.statusCounts[s.key] / total) * 100))}
 							<div>
 								<div class="mb-1.5 flex items-center justify-between">
 									<span class="text-sm text-foreground">{s.label}</span>

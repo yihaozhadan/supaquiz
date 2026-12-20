@@ -114,7 +114,7 @@
 
 			{#if questionType === 'mcq_single' || questionType === 'mcq_multi'}
 				<div>
-					<label class="mb-2 block text-sm font-medium text-foreground">Options</label>
+					<span class="mb-2 block text-sm font-medium text-foreground">Options</span>
 					<div class="space-y-2">
 						{#each options as option, index (option.id)}
 							<div class="flex items-center space-x-2">
@@ -242,7 +242,7 @@
 				</div>
 			{:else if questionType === 'true_false'}
 				<div>
-					<label class="mb-2 block text-sm font-medium text-foreground">Correct Answer</label>
+					<span class="mb-2 block text-sm font-medium text-foreground">Correct Answer</span>
 					<div class="flex space-x-4">
 						<label class="flex items-center">
 							<input

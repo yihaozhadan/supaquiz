@@ -142,9 +142,9 @@
 		<div class="mt-8 space-y-4" bind:this={reviewSection}>
 			<h2 class="text-lg font-semibold">Answer Review</h2>
 			{#each pagedQuestions as question, i (question.id)}
-				{@const correct = isCorrect(question)}
-				{@const review = question.type === 'writing' ? reviewFor(question.id) : null}
-				{@const questionNumber = (currentPage - 1) * QUESTIONS_PER_PAGE + i + 1}
+				{const correct = $derived(isCorrect(question))}
+				{const review = $derived(question.type === 'writing' ? reviewFor(question.id) : null)}
+				{const questionNumber = $derived((currentPage - 1) * QUESTIONS_PER_PAGE + i + 1)}
 				<Card>
 					<CardHeader>
 						<div class="flex items-start justify-between gap-2">
