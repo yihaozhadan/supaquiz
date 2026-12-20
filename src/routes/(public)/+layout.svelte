@@ -1,6 +1,6 @@
 <script lang="ts">
-	import Header from '$lib/components/public/Header.svelte';
-	import Footer from '$lib/components/public/Footer.svelte';
+	import Header from '#lib/components/public/Header.svelte';
+	import Footer from '#lib/components/public/Footer.svelte';
 
 	let { children } = $props();
 </script>

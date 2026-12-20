@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { page } from '$app/state';
+	import { resolve } from '$app/paths';
 	import {
 		LayoutDashboard,
 		ListChecks,
 		FolderOpen,
-		Settings,
 		ClipboardCheck,
 		ChevronLeft,
 		ChevronRight,
 		X
-	} from 'lucide-svelte';
+	} from '@lucide/svelte';
 
 	let {
 		collapsed = $bindable(false),
@@ -21,9 +21,8 @@
 		{ href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
 		{ href: '/admin/quizzes', label: 'Quizzes', icon: ListChecks, exact: false },
 		{ href: '/admin/grading', label: 'Grading', icon: ClipboardCheck, exact: false },
-		{ href: '/admin/files', label: 'Files', icon: FolderOpen, exact: false },
-		{ href: '/admin/settings', label: 'Settings', icon: Settings, exact: false }
-	];
+		{ href: '/admin/files', label: 'Files', icon: FolderOpen, exact: false }
+	] as const;
 
 	function isActive(href: string, exact: boolean) {
 		if (exact) return page.url.pathname === href;
@@ -92,7 +91,9 @@
 			: 'justify-between'}"
 	>
 		{#if !collapsed}
-			<a href="/admin" class="truncate text-lg font-semibold text-sidebar-foreground"> SupaQuiz </a>
+			<a href={resolve('/admin')} class="truncate text-lg font-semibold text-sidebar-foreground">
+				SupaQuiz
+			</a>
 		{/if}
 		<div class="flex items-center gap-1">
 			<button
@@ -119,10 +120,10 @@
 
 	<nav class="flex-1 overflow-y-auto px-2 py-3" aria-label="Sidebar navigation">
 		<ul class="space-y-1">
-			{#each navItems as item}
+			{#each navItems as item (item.href)}
 				<li>
 					<a
-						href={item.href}
+						href={resolve(item.href)}
 						onclick={closeMobile}
 						class="flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors
 							{isActive(item.href, item.exact)
@@ -137,7 +138,8 @@
 							{#if collapsed && item.href === '/admin/grading' && pendingGrading > 0}
 								<span
 									class="absolute -top-1 -right-1 size-2 rounded-full bg-primary"
-									aria-hidden="true"></span>
+									aria-hidden="true"
+								></span>
 							{/if}
 						</span>
 						{#if !collapsed}
@@ -159,7 +161,7 @@
 
 	<div class="border-t border-sidebar-border p-2">
 		<a
-			href="/admin/logout"
+			href={resolve('/admin/logout')}
 			class="flex min-h-11 items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium text-sidebar-foreground/70 transition-colors hover:bg-destructive/10 hover:text-destructive
 				{collapsed ? 'justify-center' : ''}"
 			title={collapsed ? 'Logout' : undefined}

@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
-	import QuestionMedia from '$lib/components/QuestionMedia.svelte';
-	import type { SectionGroup } from '$lib/question-selection';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.ts';
+	import QuestionMedia from '#lib/components/QuestionMedia.svelte';
+	import type { SectionGroup } from '#lib/question-selection.ts';
 	import {
 		ChevronDown,
 		ChevronLeft,
@@ -14,19 +15,41 @@
 		Eye,
 		GripVertical,
 		Loader2
-	} from 'lucide-svelte';
+	} from '@lucide/svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
 
+	// Snapshots taken once at mount: the saved draft and the countdown start
+	// value must not be recomputed when `data` refreshes (autosave, preview
+	// navigation), which would clobber the participant's in-progress edits or
+	// reset the timer.
+	function initialAnswers(): Record<string, unknown> {
+		return { ...data.draftAnswers };
+	}
+
+	function initialTimeLeft(): number | null {
+		return data.quiz.timeLimitSeconds
+			? Math.max(0, data.quiz.timeLimitSeconds - Math.round((Date.now() - data.startedAt) / 1000))
+			: null;
+	}
+
 	let currentIndex = $state(0);
-	let answers = $state<Record<string, unknown>>({ ...data.draftAnswers });
+	let answers = $state<Record<string, unknown>>(initialAnswers());
 	let isSubmitting = $state(false);
 	let submitForm: HTMLFormElement;
 
-	const totalQuestions = data.questions.length;
+	const handleSubmit: SubmitFunction = () => {
+		isSubmitting = true;
+		return async ({ update }) => {
+			await update();
+			isSubmitting = false;
+		};
+	};
+
+	const totalQuestions = $derived(data.questions.length);
 	const currentQuestion = $derived(data.questions[currentIndex]);
-	const showAllOnOnePage = data.quiz.questionDisplayMode === 'all_on_one_page';
+	const showAllOnOnePage = $derived(data.quiz.questionDisplayMode === 'all_on_one_page');
 	// Group of the current question (one-at-a-time mode), used to render its
 	// description above the question. null when the question is ungrouped or
 	// points at a group that no longer exists.
@@ -36,11 +59,7 @@
 			: null
 	);
 
-	let timeLeft = $state(
-		data.quiz.timeLimitSeconds
-			? Math.max(0, data.quiz.timeLimitSeconds - Math.round((Date.now() - data.startedAt) / 1000))
-			: null
-	);
+	let timeLeft = $state(initialTimeLeft());
 
 	function formatTime(seconds: number): string {
 		const m = Math.floor(seconds / 60);
@@ -222,8 +241,10 @@
 		<h1 class="text-lg font-semibold">{data.quiz.title}</h1>
 		{#if timeLeft !== null}
 			<span
-				class="inline-flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-sm font-medium"
-				class:text-destructive={timeLeft < 60}
+				class={[
+					'inline-flex items-center gap-1.5 rounded-md bg-muted px-3 py-1.5 text-sm font-medium',
+					{ 'text-destructive': timeLeft < 60 }
+				]}
 			>
 				<Clock class="h-4 w-4" />
 				{formatTime(timeLeft)}
@@ -352,10 +373,10 @@
 
 	{#snippet groupBanner(group: SectionGroup, sticky: boolean)}
 		<div
-			class="mb-4 rounded-lg border border-border bg-background/95 px-4 py-2.5 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/80"
-			class:sticky
-			class:top-0={sticky}
-			class:z-10={sticky}
+			class={[
+				'mb-4 rounded-lg border border-border bg-background/95 px-4 py-2.5 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/80',
+				{ sticky, 'top-0': sticky, 'z-10': sticky }
+			]}
 		>
 			<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
 				{group.name}
@@ -384,9 +405,9 @@
 							{#each section.questions as question (question.id)}
 								<Card>
 									<CardHeader>
-										<span class="text-sm text-muted-foreground"
-											>Question {question.number} of {totalQuestions}</span
-										>
+										<span class="text-sm text-muted-foreground">
+											Question {question.number} of {totalQuestions}
+										</span>
 										<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
 									</CardHeader>
 									<CardContent class="space-y-4">
@@ -403,9 +424,9 @@
 				{#each data.questions as question, index (question.id)}
 					<Card>
 						<CardHeader>
-							<span class="text-sm text-muted-foreground"
-								>Question {index + 1} of {totalQuestions}</span
-							>
+							<span class="text-sm text-muted-foreground">
+								Question {index + 1} of {totalQuestions}
+							</span>
 							<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
 						</CardHeader>
 						<CardContent class="space-y-4">
@@ -499,13 +520,7 @@
 		method="POST"
 		action="?/submit"
 		class="hidden"
-		use:enhance={() => {
-			isSubmitting = true;
-			return async ({ update }) => {
-				await update();
-				isSubmitting = false;
-			};
-		}}
+		{@attach enhanceAttachment(handleSubmit)}
 	>
 		<input type="hidden" name="answers" value={JSON.stringify(answers)} />
 	</form>

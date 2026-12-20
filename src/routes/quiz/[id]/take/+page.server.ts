@@ -1,19 +1,19 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { asc, eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { question, questionGroup, quiz } from '$lib/server/db/schema';
+import { db } from '#lib/server/db.ts';
+import { question, questionGroup, quiz } from '#lib/server/db/schema.ts';
 import {
 	checkQuizAvailability,
 	gradePreviewAttempt,
 	submitAttempt
-} from '$lib/server/quiz-attempts';
-import { normalizeQuestion } from '$lib/server/quiz-actions';
-import { clearQuizSession, getQuizSession } from '$lib/server/quiz-session';
-import { clearSessionQuestions, resolveSessionQuestions } from '$lib/server/session-questions';
-import { clearDraft, getDraft } from '$lib/server/draft-store';
-import { savePreviewAttempt } from '$lib/server/preview-store';
-import { verifySession } from '$lib/server/auth';
-import { buildQuestionSections, type SectionGroup } from '$lib/question-selection';
+} from '#lib/server/quiz-attempts.ts';
+import { normalizeQuestion } from '#lib/server/quiz-actions.ts';
+import { clearQuizSession, getQuizSession } from '#lib/server/quiz-session.ts';
+import { clearSessionQuestions, resolveSessionQuestions } from '#lib/server/session-questions.ts';
+import { clearDraft, getDraft } from '#lib/server/draft-store.ts';
+import { savePreviewAttempt } from '#lib/server/preview-store.ts';
+import { verifySession } from '#lib/server/auth.ts';
+import { buildQuestionSections, type SectionGroup } from '#lib/question-selection.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 function seededShuffle<T>(items: T[], seed: string): T[] {
@@ -147,7 +147,7 @@ export const actions: Actions = {
 
 		const formData = await request.formData();
 		const answersRaw = formData.get('answers');
-		let answers: Record<string, unknown> = {};
+		let answers: Record<string, unknown>;
 		try {
 			answers = answersRaw ? JSON.parse(String(answersRaw)) : {};
 		} catch {

@@ -3,19 +3,20 @@ import {
 	createQuestion,
 	updateQuestion,
 	deleteQuestion
-} from '$lib/server/quiz-actions';
+} from '#lib/server/quiz-actions.ts';
 import { redirect } from '@sveltejs/kit';
+import type { PageServerLoad, Actions } from './$types';
 
-export async function load({ params }) {
+export const load: PageServerLoad = async ({ params }) => {
 	const quiz = await getQuizById(params.id);
 	if (!quiz) {
 		redirect(302, '/admin/quizzes');
 	}
 
 	return { quiz };
-}
+};
 
-export const actions = {
+export const actions: Actions = {
 	create: async ({ request }) => {
 		const result = await createQuestion(await request.formData());
 		if (!result.success) {

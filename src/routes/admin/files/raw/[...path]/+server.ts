@@ -1,8 +1,8 @@
 import { readFile } from 'fs/promises';
 import { error } from '@sveltejs/kit';
-import { verifySession } from '$lib/server/auth';
-import { resolveRawPath } from '$lib/server/file-actions';
-import { MIME_MAP } from '$lib/server/mime-types';
+import { verifySession } from '#lib/server/auth.ts';
+import { resolveRawPath } from '#lib/server/file-actions.ts';
+import { MIME_MAP } from '#lib/server/mime-types.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, cookies }) => {

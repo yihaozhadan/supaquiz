@@ -1,14 +1,14 @@
-import { env } from '$env/dynamic/private';
-import { db } from '$lib/server/db';
-import { admin } from '$lib/server/db/schema';
-import type { Handle } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
+import { ADMIN_USER, ADMIN_PASS_HASH } from '$app/env/private';
+import { db } from '#lib/server/db.ts';
+import { admin } from '#lib/server/db/schema.ts';
 
 export const handle: Handle = async ({ event, resolve }) => {
 	// Bootstrap admin on first startup
 	const existingAdmin = await db.query.admin.findFirst();
 	if (!existingAdmin) {
-		const adminUser = env.ADMIN_USER;
-		const adminPassHash = env.ADMIN_PASS_HASH;
+		const adminUser = ADMIN_USER;
+		const adminPassHash = ADMIN_PASS_HASH;
 
 		if (!adminUser || !adminPassHash) {
 			throw new Error('ADMIN_USER and ADMIN_PASS_HASH must be set for initial admin setup');

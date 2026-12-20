@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import { env } from '$env/dynamic/private';
+import { SESSION_SECRET } from '$app/env/private';
 import type { Cookies } from '@sveltejs/kit';
 
 const PARTICIPANT_ID_COOKIE = 'participant_id';
@@ -7,10 +7,8 @@ const PASSWORD_GATE_COOKIE_PREFIX = 'quiz_pw_ok_';
 const QUIZ_SESSION_COOKIE_PREFIX = 'quiz_session_';
 const SESSION_EXPIRY_HOURS = 12;
 
-const cookieSecure = env.COOKIE_SECURE === 'true';
-
 function getSecretKey() {
-	const secret = env.SESSION_SECRET;
+	const secret = SESSION_SECRET;
 	if (!secret) throw new Error('SESSION_SECRET is not set');
 	return new TextEncoder().encode(secret);
 }

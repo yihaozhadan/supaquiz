@@ -1,11 +1,17 @@
-import { getQuizzes, deleteQuiz, duplicateQuiz, toggleQuizStatus } from '$lib/server/quiz-actions';
+import {
+	getQuizzes,
+	deleteQuiz,
+	duplicateQuiz,
+	toggleQuizStatus
+} from '#lib/server/quiz-actions.ts';
+import type { PageServerLoad, Actions } from './$types';
 
-export async function load() {
+export const load: PageServerLoad = async () => {
 	const quizzes = await getQuizzes();
 	return { quizzes };
-}
+};
 
-export const actions = {
+export const actions: Actions = {
 	delete: async ({ request }) => {
 		const formData = await request.formData();
 		const id = formData.get('id') as string;

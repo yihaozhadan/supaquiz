@@ -1,8 +1,8 @@
 import { mkdir, writeFile, unlink, rmdir, readFile } from 'fs/promises';
 import { join, dirname, sep } from 'path';
-import { env } from '$env/dynamic/private';
+import { DATA_DIR as DATA_DIR_ENV } from '$app/env/private';
 
-const DATA_DIR = env.DATA_DIR || './data';
+const DATA_DIR = DATA_DIR_ENV || './data';
 const UPLOADS_DIR = join(DATA_DIR, 'uploads');
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 const ALLOWED_MIME_TYPES = [
@@ -21,7 +21,7 @@ const ALLOWED_MIME_TYPES = [
 export async function ensureUploadDir() {
 	try {
 		await mkdir(UPLOADS_DIR, { recursive: true });
-	} catch (error) {
+	} catch {
 		// Directory might already exist
 	}
 }

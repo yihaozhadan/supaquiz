@@ -1,17 +1,20 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Card } from '$lib/components/ui/card';
-	import { DataTable } from '$lib/components/ui/data-table';
-	import * as Select from '$lib/components/ui/select';
-	import * as ToggleGroup from '$lib/components/ui/toggle-group';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import EmptyState from '$lib/components/admin/EmptyState.svelte';
-	import { toasts } from '$lib/components/admin/toast';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
+	import { refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import type { ResolvedPathname } from '$app/types';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Card } from '#lib/components/ui/card/index.ts';
+	import { DataTable } from '#lib/components/ui/data-table/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as ToggleGroup from '#lib/components/ui/toggle-group/index.ts';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import EmptyState from '#lib/components/admin/EmptyState.svelte';
+	import { toasts } from '#lib/components/admin/toast.ts';
 	import {
 		LayoutGrid,
 		List,
@@ -23,7 +26,7 @@
 		File as FileIcon,
 		AlertTriangle,
 		FolderOpen
-	} from 'lucide-svelte';
+	} from '@lucide/svelte';
 
 	let { data, form } = $props();
 
@@ -59,6 +62,16 @@
 
 	let deleteDialogOpen = $state(false);
 	let fileToDelete = $state<FileItem | null>(null);
+
+	const handleDeleteSubmit: SubmitFunction = () => {
+		return async ({ result }) => {
+			if (result.type === 'success') {
+				deleteDialogOpen = false;
+				fileToDelete = null;
+				await refreshAll();
+			}
+		};
+	};
 
 	const kindIcons: Record<FileKind, typeof FileImage> = {
 		image: FileImage,
@@ -114,8 +127,10 @@
 		});
 	}
 
-	function rawUrl(f: FileItem): string {
-		return `/${f.urlPath}`;
+	function rawUrl(f: FileItem): ResolvedPathname {
+		// urlPath is DATA_DIR-relative (`uploads/...`); the /uploads/[...path]
+		// route expects the path relative to the uploads directory.
+		return resolve('/uploads/[...path]', { path: f.urlPath.slice('uploads/'.length) });
 	}
 
 	function handleDeleteClick(file: FileItem) {
@@ -173,7 +188,7 @@
 		</Select.Trigger>
 		<Select.Content>
 			<Select.Item value="all">All Quizzes</Select.Item>
-			{#each data.quizzes as q}
+			{#each data.quizzes as q (q.id)}
 				<Select.Item value={q.id}>{q.title}</Select.Item>
 			{/each}
 		</Select.Content>
@@ -229,7 +244,7 @@
 	<!-- Grid view (6.7.2) -->
 	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
 		{#each filteredFiles as file (file.relativePath)}
-			{@const Icon = kindIcons[file.kind]}
+			{const Icon = $derived(kindIcons[file.kind])}
 			<Card
 				class="group relative overflow-hidden transition-shadow duration-200 hover:shadow-md
 					{file.orphaned ? 'ring-1 ring-amber-300 dark:ring-amber-700' : ''}"
@@ -307,14 +322,15 @@
 		bind:currentPage
 	>
 		{#snippet cell({ row: file, column })}
-			{@const Icon = kindIcons[file.kind]}
+			{const Icon = $derived(kindIcons[file.kind])}
 			{#if column.id === 'name'}
 				<div class="flex min-w-0 items-center gap-2">
 					<Icon class="size-4 shrink-0 text-muted-foreground" />
 					<div class="min-w-0">
 						<div class="flex items-center gap-2">
-							<span class="truncate font-medium text-foreground" title={file.name}>{file.name}</span
-							>
+							<span class="truncate font-medium text-foreground" title={file.name}>
+								{file.name}
+							</span>
 							{#if file.orphaned}
 								<Badge
 									variant="outline"
@@ -384,19 +400,7 @@
 		<AlertDialog.Footer>
 			<AlertDialog.Cancel onclick={() => (fileToDelete = null)}>Cancel</AlertDialog.Cancel>
 			<AlertDialog.Action>
-				<form
-					method="POST"
-					action="?/delete"
-					use:enhance={() => {
-						return async ({ result }) => {
-							if (result.type === 'success') {
-								deleteDialogOpen = false;
-								fileToDelete = null;
-								await invalidateAll();
-							}
-						};
-					}}
-				>
+				<form method="POST" action="?/delete" {@attach enhanceAttachment(handleDeleteSubmit)}>
 					<input type="hidden" name="relativePath" value={fileToDelete?.relativePath} />
 					<button type="submit" class="w-full">Delete</button>
 				</form>

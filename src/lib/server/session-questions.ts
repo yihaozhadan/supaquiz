@@ -1,7 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { db } from './db';
 import { question, questionGroup, quiz } from './db/schema';
-import { selectQuestionOrder } from '$lib/question-selection';
+import { selectQuestionOrder } from '#lib/question-selection.ts';
 import type { QuizSessionPayload } from './quiz-session';
 
 /**

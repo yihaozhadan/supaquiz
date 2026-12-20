@@ -1,21 +1,32 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import {
 		Card,
 		CardContent,
 		CardHeader,
 		CardTitle,
 		CardDescription
-	} from '$lib/components/ui/card';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import { Loader2, LogIn, TriangleAlert } from 'lucide-svelte';
+	} from '#lib/components/ui/card/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { Loader2, LogIn, TriangleAlert } from '@lucide/svelte';
 
 	let { form } = $props();
 
 	let isSubmitting = $state(false);
 	let password = $state('');
+
+	const handleSubmit: SubmitFunction = () => {
+		isSubmitting = true;
+		return async ({ result, update }) => {
+			await update();
+			if (result.type === 'redirect') return;
+			if (result.type === 'failure') password = '';
+			isSubmitting = false;
+		};
+	};
 </script>
 
 <div
@@ -30,19 +41,7 @@
 			<CardDescription>Sign in to manage your quizzes</CardDescription>
 		</CardHeader>
 		<CardContent>
-			<form
-				method="POST"
-				class="space-y-4"
-				use:enhance={() => {
-					isSubmitting = true;
-					return async ({ result, update }) => {
-						await update();
-						if (result.type === 'redirect') return;
-						if (result.type === 'failure') password = '';
-						isSubmitting = false;
-					};
-				}}
-			>
+			<form method="POST" class="space-y-4" {@attach enhanceAttachment(handleSubmit)}>
 				<div class="space-y-2">
 					<Label for="username">Username</Label>
 					<Input

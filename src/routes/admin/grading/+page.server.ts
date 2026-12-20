@@ -4,7 +4,7 @@ import {
 	getPendingGradingCount,
 	gradeWritingAnswer,
 	type GradingQueueFilter
-} from '$lib/server/grading-actions';
+} from '#lib/server/grading-actions.ts';
 import type { PageServerLoad, Actions } from './$types';
 
 function parseFilter(value: string | null): GradingQueueFilter {

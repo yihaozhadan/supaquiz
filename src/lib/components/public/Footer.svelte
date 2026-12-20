@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { ExternalLink } from 'lucide-svelte';
+	import { ExternalLink } from '@lucide/svelte';
+	import { resolve } from '$app/paths';
 
 	const year = new Date().getFullYear();
 
@@ -7,19 +8,19 @@
 		{
 			title: 'Explore',
 			links: [
-				{ href: '/quizzes', label: 'Browse Quizzes' },
-				{ href: '/docs', label: 'Documentation' },
-				{ href: '/about', label: 'About' }
+				{ href: '/(public)/quizzes', label: 'Browse Quizzes' },
+				{ href: '/(public)/docs', label: 'Documentation' },
+				{ href: '/(public)/about', label: 'About' }
 			]
 		},
 		{
 			title: 'Account',
 			links: [
 				{ href: '/admin/login', label: 'Admin Login' },
-				{ href: '/quizzes', label: 'Participant Login' }
+				{ href: '/(public)/quizzes', label: 'Participant Login' }
 			]
 		}
-	];
+	] as const;
 </script>
 
 <footer class="border-t bg-background">
@@ -45,14 +46,14 @@
 				</span>
 			</div>
 
-			{#each linkColumns as column}
+			{#each linkColumns as column (column.title)}
 				<div class="space-y-3">
 					<h2 class="text-sm font-semibold text-foreground">{column.title}</h2>
 					<ul class="space-y-2">
-						{#each column.links as link}
+						{#each column.links as link (link.href)}
 							<li>
 								<a
-									href={link.href}
+									href={resolve(link.href)}
 									class="rounded text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 								>
 									{link.label}

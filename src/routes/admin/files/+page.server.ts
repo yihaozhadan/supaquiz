@@ -1,5 +1,10 @@
 import { fail } from '@sveltejs/kit';
-import { listFiles, getQuizOptions, getQuizTitlesFor, deleteFile } from '$lib/server/file-actions';
+import {
+	listFiles,
+	getQuizOptions,
+	getQuizTitlesFor,
+	deleteFile
+} from '#lib/server/file-actions.ts';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async () => {

@@ -7,9 +7,10 @@ echo "DATABASE_URL: $DATABASE_URL"
 echo "ADMIN_USER: $ADMIN_USER"
 echo "E2E_TEST: $E2E_TEST"
 
-# Run database migrations
+# Apply database migrations (non-interactive; `drizzle-kit push` requires a TTY
+# for its confirmation prompt, which fails under Playwright's webServer)
 echo "Running database migrations..."
-bun run db:push
+bunx drizzle-kit migrate
 
 # Run preview
 exec bun run preview

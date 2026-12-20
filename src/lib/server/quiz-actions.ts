@@ -1,6 +1,6 @@
 import { eq, desc, count, and, inArray, asc } from 'drizzle-orm';
 import { db } from './db';
-import { quiz, question, attempt, questionGroup } from './db/schema';
+import { quiz, question, questionGroup } from './db/schema';
 import {
 	quizCreateSchema,
 	quizUpdateSchema,
@@ -11,8 +11,8 @@ import {
 	questionGroupUpdateSchema
 } from './validations';
 import { saveQuestionMedia, deleteQuestionMedia } from './storage';
-import { getEffectiveStatus, validateSchedule } from '$lib/quiz-status';
-import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '$lib/constants';
+import { getEffectiveStatus, validateSchedule } from '#lib/quiz-status.ts';
+import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '#lib/constants.ts';
 
 /**
  * Normalize the correctAnswer form field into the shape expected by the
@@ -97,7 +97,7 @@ export function normalizeOptions(
 
 	if (!Array.isArray(list)) return null;
 
-	return list.map((o: any) => {
+	return list.map((o) => {
 		if (typeof o === 'string') {
 			return { id: o, text: o, isCorrect: false };
 		}
@@ -406,18 +406,7 @@ export async function deleteQuiz(id: string) {
 }
 
 export async function duplicateQuiz(id: string) {
-	const originalQuiz = (await getQuizById(id)) as {
-		questions: any[];
-		groups: {
-			id: string;
-			name: string;
-			pickCount: number | null;
-			description: string | null;
-			pinDescription: boolean;
-			orderIndex: number;
-		}[];
-		[key: string]: any;
-	} | null;
+	const originalQuiz = await getQuizById(id);
 	if (!originalQuiz) {
 		return { success: false, error: 'Quiz not found' };
 	}
@@ -465,7 +454,7 @@ export async function duplicateQuiz(id: string) {
 
 	// Duplicate questions
 	if (originalQuiz.questions && originalQuiz.questions.length > 0) {
-		const questionValues = originalQuiz.questions.map((q: any) => ({
+		const questionValues = originalQuiz.questions.map((q) => ({
 			quizId: newQuiz[0].id,
 			groupId: q.groupId ? (groupIdMap.get(q.groupId) ?? null) : null,
 			type: q.type,

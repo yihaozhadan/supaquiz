@@ -3,8 +3,10 @@
 	import TopBar from './TopBar.svelte';
 	import Toaster from './Toaster.svelte';
 
-	let { children, pendingGrading = 0 }: { children: import('svelte').Snippet; pendingGrading?: number } =
-		$props();
+	let {
+		children,
+		pendingGrading = 0
+	}: { children: import('svelte').Snippet; pendingGrading?: number } = $props();
 
 	let sidebarCollapsed = $state(false);
 	let mobileOpen = $state(false);
@@ -17,7 +19,7 @@
 	>
 		Skip to content
 	</a>
-	<Sidebar bind:collapsed={sidebarCollapsed} bind:mobileOpen pendingGrading={pendingGrading} />
+	<Sidebar bind:collapsed={sidebarCollapsed} bind:mobileOpen {pendingGrading} />
 
 	<div class="transition-all duration-200 {sidebarCollapsed ? 'lg:ml-16' : 'lg:ml-60'}">
 		<TopBar onToggleMobile={() => (mobileOpen = true)} />

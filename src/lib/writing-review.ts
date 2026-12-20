@@ -7,7 +7,7 @@
  * can run on both server and client (and be unit tested).
  */
 
-import { DEFAULT_WRITING_MAX_SCORE } from '$lib/constants';
+import { DEFAULT_WRITING_MAX_SCORE } from '#lib/constants.ts';
 
 /** Aggregate manual-review state for the writing answers of one attempt. */
 export interface WritingReviewInfo {
@@ -74,10 +74,7 @@ export function summarizeWritingReviews(reviews: WritingReviewInput[]): WritingR
 }
 
 /** An attempt's score including manually graded writing points. */
-export function finalScore(attempt: {
-	score: number;
-	writing?: WritingReviewInfo | null;
-}): number {
+export function finalScore(attempt: { score: number; writing?: WritingReviewInfo | null }): number {
 	return attempt.score + (attempt.writing?.score ?? 0);
 }
 

@@ -1,11 +1,11 @@
 import { redirect, fail } from '@sveltejs/kit';
-import { getQuizById } from '$lib/server/quiz-actions';
+import { getQuizById } from '#lib/server/quiz-actions.ts';
 import {
 	getAttemptsByQuiz,
 	getAttemptMetrics,
 	getWritingReviewsByQuiz,
 	deleteAttempts
-} from '$lib/server/result-actions';
+} from '#lib/server/result-actions.ts';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ params }) => {

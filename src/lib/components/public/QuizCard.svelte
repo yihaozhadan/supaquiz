@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { Clock, FileQuestion, Lock, Users, ArrowRight } from 'lucide-svelte';
-	import * as Card from '$lib/components/ui/card';
-	import { Badge } from '$lib/components/ui/badge';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { Clock, FileQuestion, Lock, Users, ArrowRight } from '@lucide/svelte';
+	import { resolve } from '$app/paths';
+	import * as Card from '#lib/components/ui/card/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 
 	let {
 		id,
@@ -96,7 +97,7 @@
 
 	<Card.Footer>
 		<a
-			href={`/quiz/${id}`}
+			href={resolve('/quiz/[id]', { id })}
 			class={buttonVariants({
 				variant: 'outline',
 				class: 'min-h-11 w-full group-hover:border-primary/50'

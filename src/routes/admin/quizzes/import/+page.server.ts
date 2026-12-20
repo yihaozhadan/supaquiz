@@ -1,7 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
-import { importQuiz } from '$lib/server/import-export';
+import { importQuiz } from '#lib/server/import-export.ts';
+import type { Actions } from './$types';
 
-export const actions = {
+export const actions: Actions = {
 	default: async ({ request }) => {
 		const formData = await request.formData();
 		const file = formData.get('file') as File | null;

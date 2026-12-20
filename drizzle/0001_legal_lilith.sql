@@ -21,7 +21,7 @@ CREATE TABLE `__new_quiz` (
 	`updated_at` integer NOT NULL
 );
 --> statement-breakpoint
-INSERT INTO `__new_quiz`("id", "title", "description", "password", "time_limit_seconds", "shuffle_questions", "max_attempts", "max_participants", "allow_back_navigation", "question_display_mode", "reveal_answers_after", "intake_form_schema", "status", "is_public", "is_visible_after_expiry", "activate_at", "expire_at", "created_at", "updated_at") SELECT "id", "title", "description", "password", "time_limit_seconds", "shuffle_questions", "max_attempts", "max_participants", "allow_back_navigation", "question_display_mode", "reveal_answers_after", "intake_form_schema", "status", "is_public", "is_visible_after_expiry", "activate_at", "expire_at", "created_at", "updated_at" FROM `quiz`;--> statement-breakpoint
+INSERT INTO `__new_quiz`("id", "title", "description", "password", "time_limit_seconds", "shuffle_questions", "max_attempts", "max_participants", "allow_back_navigation", "question_display_mode", "reveal_answers_after", "intake_form_schema", "status", "is_public", "activate_at", "expire_at", "created_at", "updated_at") SELECT "id", "title", "description", "password", "time_limit_seconds", "shuffle_questions", "max_attempts", "max_participants", "allow_back_navigation", "question_display_mode", "reveal_answers_after", "intake_form_schema", "status", "is_public", "activate_at", "expire_at", "created_at", "updated_at" FROM `quiz`;--> statement-breakpoint
 DROP TABLE `quiz`;--> statement-breakpoint
 ALTER TABLE `__new_quiz` RENAME TO `quiz`;--> statement-breakpoint
 PRAGMA foreign_keys=ON;

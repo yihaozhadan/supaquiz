@@ -1,11 +1,7 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import { db } from './db';
 import { quiz, question, attempt } from './db/schema';
-import {
-	getGradingQueue,
-	getPendingGradingCount,
-	gradeWritingAnswer
-} from './grading-actions';
+import { getGradingQueue, getPendingGradingCount, gradeWritingAnswer } from './grading-actions';
 
 /**
  * Integration test for the writing-answer grading queue. Exercises the real
@@ -14,7 +10,7 @@ import {
  * the review table existed.
  */
 beforeAll(() => {
-	const client = (db as any).$client;
+	const client = db.$client;
 	client.exec(`
 		CREATE TABLE quiz (
 			id text PRIMARY KEY NOT NULL,

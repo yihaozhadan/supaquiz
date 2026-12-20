@@ -1,14 +1,15 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import * as Select from '$lib/components/ui/select';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Label } from '$lib/components/ui/label';
-	import { DEFAULT_WRITING_MAX_SCORE } from '$lib/constants';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
+	import { refreshAll } from '$app/navigation';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { DEFAULT_WRITING_MAX_SCORE } from '#lib/constants.ts';
 	import {
 		Plus,
 		Trash2,
@@ -20,7 +21,7 @@
 		Link,
 		ChevronUp,
 		ChevronDown
-	} from 'lucide-svelte';
+	} from '@lucide/svelte';
 
 	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
 
@@ -173,7 +174,9 @@
 							: 'true';
 				} else if (question.type === 'writing') {
 					maxScoreInput =
-						question.maxScore != null ? String(question.maxScore) : String(DEFAULT_WRITING_MAX_SCORE);
+						question.maxScore != null
+							? String(question.maxScore)
+							: String(DEFAULT_WRITING_MAX_SCORE);
 				}
 			} else {
 				resetForm();
@@ -381,6 +384,22 @@
 		isSubmitting = false;
 		open = false;
 	}
+
+	const handleSubmit: SubmitFunction = () => {
+		isSubmitting = true;
+		submitError = null;
+		return async ({ result, update }) => {
+			isSubmitting = false;
+			if (result.type === 'failure') {
+				const data = await result.data;
+				submitError = (data as { error?: string })?.error || 'Failed to save question';
+			} else {
+				await update();
+				await refreshAll();
+				handleSubmitSuccess();
+			}
+		};
+	};
 </script>
 
 <Sheet.Root bind:open>
@@ -412,21 +431,7 @@
 			method="POST"
 			action={isEdit ? '?/updateQuestion' : '?/createQuestion'}
 			enctype="multipart/form-data"
-			use:enhance={() => {
-				isSubmitting = true;
-				submitError = null;
-				return async ({ result, update }) => {
-					isSubmitting = false;
-					if (result.type === 'failure') {
-						const data = await result.data;
-						submitError = (data as { error?: string })?.error || 'Failed to save question';
-					} else {
-						await update();
-						await invalidateAll();
-						handleSubmitSuccess();
-					}
-				};
-			}}
+			{@attach enhanceAttachment(handleSubmit)}
 			class="flex flex-col gap-5 p-4"
 		>
 			<input type="hidden" name="quizId" value={quizId} />
@@ -694,8 +699,8 @@
 						class="w-28"
 					/>
 					<p class="text-xs text-muted-foreground">
-						Writing answers cannot be auto-graded. Participant essays go to the grading queue,
-						where a reviewer awards a score up to the max and optional feedback. Participants see
+						Writing answers cannot be auto-graded. Participant essays go to the grading queue, where
+						a reviewer awards a score up to the max and optional feedback. Participants see
 						&ldquo;pending review&rdquo; until then.
 					</p>
 				</div>

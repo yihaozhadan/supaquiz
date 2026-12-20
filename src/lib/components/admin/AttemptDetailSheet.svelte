@@ -1,16 +1,16 @@
 <script lang="ts">
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Separator } from '$lib/components/ui/separator';
-	import QuestionMedia from '$lib/components/QuestionMedia.svelte';
-	import { Check, X, Clock, Hourglass, User, Mail, Trophy } from 'lucide-svelte';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Separator } from '#lib/components/ui/separator/index.ts';
+	import QuestionMedia from '#lib/components/QuestionMedia.svelte';
+	import { Check, X, Clock, Hourglass, User, Mail, Trophy } from '@lucide/svelte';
 	import {
 		finalPercentage,
 		finalScore,
 		finalTotal,
 		type WritingAnswerReview,
 		type WritingReviewInfo
-	} from '$lib/writing-review';
+	} from '#lib/writing-review.ts';
 
 	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
 
@@ -250,7 +250,7 @@
 					</div>
 					{#if intakeEntries.length > 0}
 						<dl class="mt-2 space-y-1 text-sm">
-							{#each intakeEntries as entry}
+							{#each intakeEntries as entry (entry.field)}
 								<div class="flex justify-between gap-4">
 									<dt class="text-muted-foreground">{entry.field}</dt>
 									<dd class="text-right text-foreground">{entry.value}</dd>
@@ -270,9 +270,9 @@
 					{:else}
 						<ol class="space-y-4">
 							{#each sortedQuestions as q, i (q.id)}
-								{@const answer = answersMap[q.id]}
-								{@const correct = isAnswerCorrect(q, answer)}
-								{@const review = q.type === 'writing' ? reviewFor(q.id) : null}
+								{const answer = $derived(answersMap[q.id])}
+								{const correct = $derived(isAnswerCorrect(q, answer))}
+								{const review = $derived(q.type === 'writing' ? reviewFor(q.id) : null)}
 								<li class="rounded-lg border border-border p-3">
 									<div class="flex items-start justify-between gap-2">
 										<p class="text-sm font-medium text-foreground">

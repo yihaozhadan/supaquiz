@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { ShieldCheck, PenLine, ListChecks, Lock, FileJson, Smartphone } from 'lucide-svelte';
-	import * as Card from '$lib/components/ui/card';
+	import { ShieldCheck, PenLine, ListChecks, Lock, FileJson, Smartphone } from '@lucide/svelte';
+	import * as Card from '#lib/components/ui/card/index.ts';
 
 	const features = [
 		{
@@ -46,7 +46,7 @@
 	</div>
 
 	<div class="mt-10 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-		{#each features as feature}
+		{#each features as feature (feature.title)}
 			<Card.Root class="h-full">
 				<Card.Header>
 					<feature.icon class="h-8 w-8 text-primary" />

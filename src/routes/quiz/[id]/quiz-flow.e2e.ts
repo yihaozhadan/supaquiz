@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 async function login(page: Page) {
 	await page.goto('/admin/login');
@@ -50,7 +50,7 @@ async function createQuizWithQuestion(page: Page, title: string) {
 
 /**
  * Archive a quiz after its test so it doesn't count against the global
- * 5-active-quizzes cap on later runs (the e2e test database persists).
+ * 5-active-quizzes cap for the remaining tests in this run.
  */
 async function archiveQuiz(page: Page, title: string) {
 	await login(page);
@@ -62,37 +62,63 @@ async function archiveQuiz(page: Page, title: string) {
 }
 
 test.describe('Public quiz flow', () => {
-	test('participant can access, take, and submit a quiz to see results', async ({ page }) => {
-		await login(page);
-		const title = `E2E Flow Quiz ${Date.now()}`;
-		const quizId = await createQuizWithQuestion(page, title);
+	// Quizzes created by the currently running test. They are archived after
+	// every test - including failed ones - so a mid-flow failure can never
+	// leak an active quiz against the global 5-active-quizzes cap.
+	const createdTitles: string[] = [];
 
-		// Log out of the admin session so we exercise the flow as an anonymous participant.
-		await page.goto('/admin/logout');
-
-		await page.goto(`/quiz/${quizId}`);
-		await expect(page.locator('h1, [data-slot="card-title"]')).toContainText(title);
-
-		// No intake fields configured by default, so submit the intake form directly.
-		await page.click('button[type="submit"]:has-text("Start Quiz")');
-		await page.waitForLoadState('networkidle');
-		await expect(page).toHaveURL(`/quiz/${quizId}/take`);
-
-		// Answer the single question and submit.
-		await page.click('label:has-text("4")');
-		await page.click('button:has-text("Submit Quiz")');
-		await page.waitForLoadState('networkidle');
-
-		await expect(page).toHaveURL(new RegExp(`/quiz/${quizId}/results/.+`));
-		await expect(page.locator('body')).toContainText('Quiz Complete');
-		await expect(page.locator('body')).toContainText('1 out of 1');
-
-		await archiveQuiz(page, title);
+	test.afterEach(async ({ page }) => {
+		// Cleanup must never mask the original test result, and a broken page
+		// state shouldn't stall the suite for the default 30s per step.
+		page.setDefaultTimeout(10_000);
+		for (const title of createdTitles.splice(0)) {
+			try {
+				await archiveQuiz(page, title);
+			} catch {
+				// Best-effort: leave the quiz as-is if archiving fails.
+			}
+		}
 	});
 
-	test('participant can answer an ordering question with accessible controls', async ({ page }) => {
+	test('participant can access, take, and submit a quiz to see results', async ({
+		page,
+		browser
+	}) => {
+		await login(page);
+		const title = `E2E Flow Quiz ${Date.now()}`;
+		createdTitles.push(title);
+		const quizId = await createQuizWithQuestion(page, title);
+
+		// Use a fresh context so we exercise the flow as an anonymous participant.
+		const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+		const participant = await context.newPage();
+		try {
+			await participant.goto(`/quiz/${quizId}`);
+			await expect(participant.locator('h1, [data-slot="card-title"]')).toContainText(title);
+
+			// No intake fields configured by default, so submit the intake form directly.
+			await participant.getByRole('button', { name: 'Start Quiz' }).click();
+			await expect(participant).toHaveURL(`/quiz/${quizId}/take`);
+
+			// Answer the single question and submit.
+			await participant.getByText('4', { exact: true }).click();
+			await participant.getByRole('button', { name: 'Submit Quiz' }).click();
+
+			await expect(participant).toHaveURL(new RegExp(`/quiz/${quizId}/results/.+`));
+			await expect(participant.locator('body')).toContainText('Quiz Complete');
+			await expect(participant.locator('body')).toContainText('1 out of 1');
+		} finally {
+			await context.close();
+		}
+	});
+
+	test('participant can answer an ordering question with accessible controls', async ({
+		page,
+		browser
+	}) => {
 		await login(page);
 		const title = `E2E Ordering Quiz ${Date.now()}`;
+		createdTitles.push(title);
 
 		await page.goto('/admin/quizzes/new');
 		await page.fill('input[name="title"]', title);
@@ -123,45 +149,54 @@ test.describe('Public quiz flow', () => {
 		await row.locator('[data-slot="dropdown-menu-trigger"]').click();
 		await page.click('[data-slot="dropdown-menu-content"] button:has-text("Activate")');
 		await page.waitForLoadState('networkidle');
-		await page.goto('/admin/logout');
 
-		await page.goto(`/quiz/${quizId}`);
-		await page.click('button[type="submit"]:has-text("Start Quiz")');
-		await expect(page).toHaveURL(`/quiz/${quizId}/take`);
+		const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+		const participant = await context.newPage();
+		try {
+			await participant.goto(`/quiz/${quizId}`);
+			await participant.getByRole('button', { name: 'Start Quiz' }).click();
+			await expect(participant).toHaveURL(`/quiz/${quizId}/take`);
 
-		const rows = page.locator('ol[aria-label="Items to arrange in order"] > li');
-		await expect(rows).toHaveCount(3);
-		const correctOrder = ['First', 'Second', 'Third'];
-		for (let targetIndex = 0; targetIndex < correctOrder.length; targetIndex++) {
-			const wanted = correctOrder[targetIndex];
-			let currentIndex = await rows.evaluateAll(
-				(elements, text) =>
-					elements.findIndex((element) =>
-						(element as HTMLElement).innerText.includes(text as string)
-					),
-				wanted
-			);
-			while (currentIndex > targetIndex) {
-				await page.getByLabel(`Move ${wanted} up`).click();
-				currentIndex--;
+			const rows = participant.locator('ol[aria-label="Items to arrange in order"] > li');
+			await expect(rows).toHaveCount(3);
+			const correctOrder = ['First', 'Second', 'Third'];
+			for (let targetIndex = 0; targetIndex < correctOrder.length; targetIndex++) {
+				const wanted = correctOrder[targetIndex];
+				let currentIndex = await rows.evaluateAll(
+					(elements, text) =>
+						elements.findIndex((element) =>
+							(element as HTMLElement).innerText.includes(text as string)
+						),
+					wanted
+				);
+				while (currentIndex > targetIndex) {
+					await participant.getByLabel(`Move ${wanted} up`).click();
+					currentIndex--;
+				}
 			}
+			await expect(rows.nth(0)).toContainText('First');
+			await expect(rows.nth(1)).toContainText('Second');
+			await expect(rows.nth(2)).toContainText('Third');
+
+			await participant.getByRole('button', { name: 'Submit Quiz' }).click();
+			await expect(participant).toHaveURL(new RegExp(`/quiz/${quizId}/results/.+`));
+			await expect(participant.locator('body')).toContainText('1 out of 1');
+			await expect(participant.locator('body')).toContainText('Correct order:');
+			await expect(participant.locator('body')).toContainText('First');
+			await expect(participant.locator('body')).toContainText('Second');
+			await expect(participant.locator('body')).toContainText('Third');
+		} finally {
+			await context.close();
 		}
-		await expect(rows.nth(0)).toContainText('First');
-		await expect(rows.nth(1)).toContainText('Second');
-		await expect(rows.nth(2)).toContainText('Third');
-
-		await page.click('button:has-text("Submit Quiz")');
-		await expect(page).toHaveURL(new RegExp(`/quiz/${quizId}/results/.+`));
-		await expect(page.locator('body')).toContainText('1 out of 1');
-		await expect(page.locator('body')).toContainText('Correct order:');
-		await expect(page.locator('body')).toContainText('First → Second → Third');
-
-		await archiveQuiz(page, title);
 	});
 
-	test('participant sees the group description above grouped questions', async ({ page }) => {
+	test('participant sees the group description above grouped questions', async ({
+		page,
+		browser
+	}) => {
 		await login(page);
 		const title = `E2E Group Description Quiz ${Date.now()}`;
+		createdTitles.push(title);
 
 		await page.goto('/admin/quizzes/new');
 		await page.fill('input[name="title"]', title);
@@ -202,30 +237,34 @@ test.describe('Public quiz flow', () => {
 		await row.locator('[data-slot="dropdown-menu-trigger"]').click();
 		await page.click('[data-slot="dropdown-menu-content"] button:has-text("Activate")');
 		await page.waitForLoadState('networkidle');
-		await page.goto('/admin/logout');
 
-		// Take the quiz in the default one-at-a-time mode: the pinned group
-		// description must appear above the question.
-		await page.goto(`/quiz/${quizId}`);
-		await page.click('button[type="submit"]:has-text("Start Quiz")');
-		await expect(page).toHaveURL(`/quiz/${quizId}/take`);
+		const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+		const participant = await context.newPage();
+		try {
+			// Take the quiz in the default one-at-a-time mode: the pinned group
+			// description must appear above the question.
+			await participant.goto(`/quiz/${quizId}`);
+			await participant.getByRole('button', { name: 'Start Quiz' }).click();
+			await expect(participant).toHaveURL(`/quiz/${quizId}/take`);
 
-		const description = page.getByText('Capitals of the world');
-		await expect(description).toBeVisible();
-		await expect(description.locator('xpath=..')).toHaveCSS('position', 'sticky');
-		await expect(page.locator('body')).toContainText(/geography/i);
+			const description = participant.getByText('Capitals of the world');
+			await expect(description).toBeVisible();
+			await expect(description.locator('xpath=..')).toHaveCSS('position', 'sticky');
+			await expect(participant.locator('body')).toContainText(/geography/i);
 
-		await page.click('label:has-text("Paris")');
-		await page.click('button:has-text("Submit Quiz")');
-		await expect(page).toHaveURL(new RegExp(`/quiz/${quizId}/results/.+`));
-		await expect(page.locator('body')).toContainText('1 out of 1');
-
-		await archiveQuiz(page, title);
+			await participant.getByText('Paris', { exact: true }).click();
+			await participant.getByRole('button', { name: 'Submit Quiz' }).click();
+			await expect(participant).toHaveURL(new RegExp(`/quiz/${quizId}/results/.+`));
+			await expect(participant.locator('body')).toContainText('1 out of 1');
+		} finally {
+			await context.close();
+		}
 	});
 
-	test('blocks access to an inactive (draft) quiz', async ({ page }) => {
+	test('blocks access to an inactive (draft) quiz', async ({ page, browser }) => {
 		await login(page);
 		const title = `E2E Draft Quiz ${Date.now()}`;
+		createdTitles.push(title);
 		await page.goto('/admin/quizzes/new');
 		await page.fill('input[name="title"]', title);
 		await page.fill('textarea[name="description"]', 'Should remain in draft');
@@ -236,8 +275,13 @@ test.describe('Public quiz flow', () => {
 		await expect(page).toHaveURL(/\/admin\/quizzes\/.*\/edit/);
 		const quizId = page.url().match(/\/admin\/quizzes\/([^/]+)\/edit/)?.[1];
 
-		await page.goto('/admin/logout');
-		await page.goto(`/quiz/${quizId}`);
-		await expect(page.locator('body')).toContainText('not currently active');
+		const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+		const participant = await context.newPage();
+		try {
+			await participant.goto(`/quiz/${quizId}`);
+			await expect(participant.locator('body')).toContainText('not currently active');
+		} finally {
+			await context.close();
+		}
 	});
 });

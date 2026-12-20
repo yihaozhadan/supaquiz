@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import { navigating } from '$app/stores';
+	import { navigating } from '$app/state';
+	import { resolve } from '$app/paths';
+	import { SvelteURLSearchParams } from 'svelte/reactivity';
 	import {
 		Breadcrumb,
 		BreadcrumbItem,
@@ -8,15 +10,15 @@
 		BreadcrumbList,
 		BreadcrumbPage,
 		BreadcrumbSeparator
-	} from '$lib/components/ui/breadcrumb';
-	import * as Select from '$lib/components/ui/select';
-	import * as Sheet from '$lib/components/ui/sheet';
-	import { Button } from '$lib/components/ui/button';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { ChevronLeft, ChevronRight, Search, SlidersHorizontal } from 'lucide-svelte';
-	import QuizCard from '$lib/components/public/QuizCard.svelte';
-	import SearchBar from '$lib/components/public/SearchBar.svelte';
-	import EmptyState from '$lib/components/public/EmptyState.svelte';
+	} from '#lib/components/ui/breadcrumb/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { ChevronLeft, ChevronRight, Search, SlidersHorizontal } from '@lucide/svelte';
+	import QuizCard from '#lib/components/public/QuizCard.svelte';
+	import SearchBar from '#lib/components/public/SearchBar.svelte';
+	import EmptyState from '#lib/components/public/EmptyState.svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -36,7 +38,8 @@
 	const totalPages = $derived(Math.max(1, Math.ceil(data.total / data.pageSize)));
 	const startIndex = $derived((data.page - 1) * data.pageSize + 1);
 	const endIndex = $derived(Math.min(data.page * data.pageSize, data.total));
-	const isLoading = $derived($navigating !== null);
+	// In SvelteKit 3 `navigating` is always defined; it holds null fields when idle.
+	const isLoading = $derived(navigating.to !== null);
 
 	const statusOptions = [
 		{ value: 'active', label: 'Active' },
@@ -52,14 +55,14 @@
 	];
 
 	function updateUrl(nextPage = 1) {
-		const params = new URLSearchParams();
+		const params = new SvelteURLSearchParams();
 		if (query.trim()) params.set('q', query.trim());
 		if (statusFilter !== 'active') params.set('status', statusFilter);
 		if (sortBy !== 'newest') params.set('sort', sortBy);
 		if (nextPage > 1) params.set('page', String(nextPage));
 
 		const qs = params.toString();
-		goto(`/quizzes${qs ? `?${qs}` : ''}`, { keepFocus: true });
+		goto(qs ? resolve(`/(public)/quizzes?${qs}`) : resolve('/(public)/quizzes'), { reset: false });
 	}
 
 	function handleSearch(value: string) {
@@ -138,7 +141,7 @@
 					{statusOptions.find((o) => o.value === statusFilter)?.label}
 				</Select.Trigger>
 				<Select.Content>
-					{#each statusOptions as option}
+					{#each statusOptions as option (option.value)}
 						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
 				</Select.Content>
@@ -149,7 +152,7 @@
 					{sortOptions.find((o) => o.value === sortBy)?.label}
 				</Select.Trigger>
 				<Select.Content>
-					{#each sortOptions as option}
+					{#each sortOptions as option (option.value)}
 						<Select.Item value={option.value}>{option.label}</Select.Item>
 					{/each}
 				</Select.Content>
@@ -157,8 +160,7 @@
 		</div>
 
 		<Button variant="outline" class="min-h-11 sm:hidden" onclick={() => (filterSheetOpen = true)}>
-			<SlidersHorizontal class="mr-2 h-4 w-4" />
-			Filters
+			<SlidersHorizontal class="mr-2 h-4 w-4" /> Filters
 		</Button>
 	</div>
 
@@ -175,7 +177,7 @@
 	<div class="mt-6">
 		{#if isLoading}
 			<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-				{#each Array(6) as _}
+				{#each Array(6) as _, i (i)}
 					<div class="space-y-3 rounded-lg border p-6">
 						<Skeleton class="h-5 w-3/4" />
 						<Skeleton class="h-4 w-full" />
@@ -213,7 +215,7 @@
 				<ChevronLeft class="h-4 w-4" />
 			</Button>
 
-			{#each visiblePageNumbers(data.page, totalPages) as page}
+			{#each visiblePageNumbers(data.page, totalPages) as page, i (i)}
 				{#if page === '...'}
 					<span class="px-2 text-sm text-muted-foreground" aria-hidden="true">...</span>
 				{:else}
@@ -257,7 +259,7 @@
 						{statusOptions.find((o) => o.value === statusFilter)?.label}
 					</Select.Trigger>
 					<Select.Content>
-						{#each statusOptions as option}
+						{#each statusOptions as option (option.value)}
 							<Select.Item value={option.value}>{option.label}</Select.Item>
 						{/each}
 					</Select.Content>
@@ -271,7 +273,7 @@
 						{sortOptions.find((o) => o.value === sortBy)?.label}
 					</Select.Trigger>
 					<Select.Content>
-						{#each sortOptions as option}
+						{#each sortOptions as option (option.value)}
 							<Select.Item value={option.value}>{option.label}</Select.Item>
 						{/each}
 					</Select.Content>

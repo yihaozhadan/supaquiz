@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '$lib/constants';
+import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '#lib/constants.ts';
 
 export const intakeFormFieldSchema = z.object({
 	name: z.string().min(1).max(100),

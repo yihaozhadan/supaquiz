@@ -1,13 +1,13 @@
 import { and, avg, eq, inArray, max, min, count, desc } from 'drizzle-orm';
 import { db } from './db';
 import { answerReview, attempt, question } from './db/schema';
-import { attemptsToCsv, attemptsToJson, type AttemptSummary } from '$lib/results-format';
+import { attemptsToCsv, attemptsToJson, type AttemptSummary } from '#lib/results-format.ts';
 import {
 	summarizeWritingReviews,
 	writingMaxScore,
 	type WritingAnswerReview,
 	type WritingReviewInput
-} from '$lib/writing-review';
+} from '#lib/writing-review.ts';
 import { parseIntake } from './intake';
 import { ensureWritingReviewRows } from './grading-actions';
 

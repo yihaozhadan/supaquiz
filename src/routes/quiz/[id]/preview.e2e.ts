@@ -89,7 +89,7 @@ test.describe('Quiz preview', () => {
 		await page.waitForURL(new RegExp(`/quiz/${quizId}/results/preview-.+`));
 		const resultsUrl = page.url();
 
-		await page.goto('/admin/logout');
+		await page.context().clearCookies();
 		const response = await page.goto(resultsUrl);
 		expect(response?.status()).toBe(404);
 	});
@@ -99,7 +99,7 @@ test.describe('Quiz preview', () => {
 		const title = `E2E Preview Guard Quiz ${Date.now()}`;
 		const quizId = await createDraftQuizWithQuestion(page, title);
 
-		await page.goto('/admin/logout');
+		await page.context().clearCookies();
 		await page.goto(`/quiz/${quizId}?preview=1`);
 		await expect(page.locator('body')).toContainText('not currently active');
 		await expect(page.locator('body')).not.toContainText('Preview mode');

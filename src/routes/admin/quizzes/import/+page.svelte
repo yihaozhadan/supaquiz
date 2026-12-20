@@ -1,17 +1,18 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import {
 		Card,
 		CardContent,
 		CardHeader,
 		CardTitle,
 		CardDescription
-	} from '$lib/components/ui/card';
-	import { Button } from '$lib/components/ui/button';
-	import { Label } from '$lib/components/ui/label';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import { toasts } from '$lib/components/admin/toast';
-	import { ArrowLeft, Loader2, Upload } from 'lucide-svelte';
+	} from '#lib/components/ui/card/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import { toasts } from '#lib/components/admin/toast.ts';
+	import { ArrowLeft, Loader2, Upload } from '@lucide/svelte';
 
 	let { form } = $props();
 
@@ -26,6 +27,13 @@
 		const input = event.target as HTMLInputElement;
 		fileName = input.files?.[0]?.name ?? null;
 	}
+
+	const handleSubmit: SubmitFunction = () => {
+		isSubmitting = true;
+		return async ({ result }) => {
+			if (result.type !== 'redirect') isSubmitting = false;
+		};
+	};
 </script>
 
 <PageHeader title="Import Quiz" description="Import a quiz from a previously exported JSON file">
@@ -39,12 +47,7 @@
 	method="POST"
 	enctype="multipart/form-data"
 	class="space-y-6"
-	use:enhance={() => {
-		isSubmitting = true;
-		return async ({ result }) => {
-			if (result.type !== 'redirect') isSubmitting = false;
-		};
-	}}
+	{@attach enhanceAttachment(handleSubmit)}
 >
 	<Card>
 		<CardHeader>

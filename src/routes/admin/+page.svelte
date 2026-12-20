@@ -1,11 +1,11 @@
 <script lang="ts">
-	import { ListChecks, Zap, FileCheck, Users, ArrowRight, Activity } from 'lucide-svelte';
-	import { Card, CardHeader, CardTitle, CardContent } from '$lib/components/ui/card';
-	import { Button } from '$lib/components/ui/button';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Separator } from '$lib/components/ui/separator';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import EmptyState from '$lib/components/admin/EmptyState.svelte';
+	import { ListChecks, Zap, FileCheck, Users, ArrowRight, Activity } from '@lucide/svelte';
+	import { Card, CardHeader, CardTitle, CardContent } from '#lib/components/ui/card/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Separator } from '#lib/components/ui/separator/index.ts';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import EmptyState from '#lib/components/admin/EmptyState.svelte';
 
 	let { data } = $props();
 
@@ -82,7 +82,7 @@
 
 	<!-- Stats Cards Row (6.2.1) -->
 	<div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-		{#each stats as stat}
+		{#each stats as stat (stat.label)}
 			<Card class="transition-shadow duration-200 hover:shadow-md">
 				<CardContent class="p-4">
 					<div class="flex items-center justify-between">
@@ -129,7 +129,7 @@
 						/>
 					{:else}
 						<div class="space-y-1">
-							{#each data.recentAttempts as attempt, i}
+							{#each data.recentAttempts as attempt, i (attempt.id)}
 								<div
 									class="flex items-center justify-between rounded-md px-3 py-2.5 transition-colors duration-150 hover:bg-muted/50"
 								>
@@ -189,9 +189,9 @@
 				</CardHeader>
 				<CardContent>
 					<div class="space-y-3">
-						{#each statusConfig as s}
-							{@const total = data.totalQuizzes || 1}
-							{@const pct = Math.round((data.statusCounts[s.key] / total) * 100)}
+						{#each statusConfig as s (s.key)}
+							{const total = $derived(data.totalQuizzes || 1)}
+							{const pct = $derived(Math.round((data.statusCounts[s.key] / total) * 100))}
 							<div>
 								<div class="mb-1.5 flex items-center justify-between">
 									<span class="text-sm text-foreground">{s.label}</span>

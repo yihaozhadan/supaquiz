@@ -1,26 +1,26 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 import { createSession, verifySession, deleteSession } from './auth';
 import type { Cookies } from '@sveltejs/kit';
 
 // Mock jose to avoid crypto issues in test environment
 vi.mock('jose', () => ({
 	SignJWT: class {
-		constructor(payload: any) {
+		constructor(payload: Record<string, string>) {
 			this.payload = payload;
 		}
-		setProtectedHeader(header: any) {
+		setProtectedHeader() {
 			return this;
 		}
 		setIssuedAt() {
 			return this;
 		}
-		setExpirationTime(time: string) {
+		setExpirationTime() {
 			return this;
 		}
-		async sign(secret: any) {
+		async sign() {
 			return 'mock-jwt-token';
 		}
-		payload: any;
+		payload: Record<string, string>;
 	},
 	jwtVerify: vi.fn()
 }));
@@ -37,21 +37,23 @@ vi.mock('./db', () => ({
 }));
 
 describe('Session Helpers', () => {
-	let mockCookies: any;
+	let cookies: Cookies;
+	let getCookie: Mock;
+	let setCookie: Mock;
+	let deleteCookie: Mock;
 
 	beforeEach(() => {
-		mockCookies = {
-			get: vi.fn(),
-			set: vi.fn(),
-			delete: vi.fn()
-		};
+		getCookie = vi.fn();
+		setCookie = vi.fn();
+		deleteCookie = vi.fn();
+		cookies = { get: getCookie, set: setCookie, delete: deleteCookie } as unknown as Cookies;
 	});
 
 	describe('createSession', () => {
 		it('should create a session cookie with valid JWT', async () => {
-			await createSession('testuser', mockCookies);
+			await createSession('testuser', cookies);
 
-			expect(mockCookies.set).toHaveBeenCalledWith(
+			expect(setCookie).toHaveBeenCalledWith(
 				'admin_session',
 				expect.any(String),
 				expect.objectContaining({
@@ -63,9 +65,9 @@ describe('Session Helpers', () => {
 		});
 
 		it('should set cookie with correct expiry', async () => {
-			await createSession('testuser', mockCookies);
+			await createSession('testuser', cookies);
 
-			expect(mockCookies.set).toHaveBeenCalledWith(
+			expect(setCookie).toHaveBeenCalledWith(
 				'admin_session',
 				expect.any(String),
 				expect.objectContaining({
@@ -77,25 +79,25 @@ describe('Session Helpers', () => {
 
 	describe('verifySession', () => {
 		it('should return null when no session cookie exists', async () => {
-			mockCookies.get.mockReturnValue(undefined);
+			getCookie.mockReturnValue(undefined);
 
-			const result = await verifySession(mockCookies);
+			const result = await verifySession(cookies);
 
 			expect(result).toBeNull();
 		});
 
 		it('should return null for invalid token', async () => {
-			mockCookies.get.mockReturnValue('invalid-token');
+			getCookie.mockReturnValue('invalid-token');
 
-			const result = await verifySession(mockCookies);
+			const result = await verifySession(cookies);
 
 			expect(result).toBeNull();
 		});
 
 		it('should return null for malformed token', async () => {
-			mockCookies.get.mockReturnValue('not-a-jwt');
+			getCookie.mockReturnValue('not-a-jwt');
 
-			const result = await verifySession(mockCookies);
+			const result = await verifySession(cookies);
 
 			expect(result).toBeNull();
 		});
@@ -103,10 +105,13 @@ describe('Session Helpers', () => {
 
 	describe('deleteSession', () => {
 		it('should delete the session cookie', () => {
-			deleteSession(mockCookies);
+			deleteSession(cookies);
 
-			expect(mockCookies.delete).toHaveBeenCalledWith('admin_session', {
-				path: '/'
+			expect(deleteCookie).toHaveBeenCalledWith('admin_session', {
+				httpOnly: true,
+				path: '/',
+				secure: false,
+				sameSite: 'lax'
 			});
 		});
 	});

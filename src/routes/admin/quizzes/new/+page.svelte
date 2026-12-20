@@ -1,21 +1,22 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { type SubmitFunction } from '$app/forms';
+	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import {
 		Card,
 		CardContent,
 		CardHeader,
 		CardTitle,
 		CardDescription
-	} from '$lib/components/ui/card';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Switch } from '$lib/components/ui/switch';
-	import { Label } from '$lib/components/ui/label';
-	import * as Select from '$lib/components/ui/select';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import { toasts } from '$lib/components/admin/toast';
-	import { ArrowLeft, Loader2 } from 'lucide-svelte';
+	} from '#lib/components/ui/card/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import { toasts } from '#lib/components/admin/toast.ts';
+	import { ArrowLeft, Loader2 } from '@lucide/svelte';
 
 	let { form } = $props();
 
@@ -37,6 +38,15 @@
 		if (form?.error) toasts.error(form.error);
 		if (form?.success) toasts.success('Quiz created successfully');
 	});
+
+	const handleSubmit: SubmitFunction = () => {
+		isSubmitting = true;
+		return async ({ result, update }) => {
+			await update();
+			if (result.type === 'redirect') return;
+			isSubmitting = false;
+		};
+	};
 </script>
 
 <PageHeader title="Create New Quiz" description="Set up a new quiz with basic configuration">
@@ -46,18 +56,7 @@
 	</Button>
 </PageHeader>
 
-<form
-	method="POST"
-	class="space-y-6"
-	use:enhance={() => {
-		isSubmitting = true;
-		return async ({ result, update }) => {
-			await update();
-			if (result.type === 'redirect') return;
-			isSubmitting = false;
-		};
-	}}
->
+<form method="POST" class="space-y-6" {@attach enhanceAttachment(handleSubmit)}>
 	<input type="hidden" name="shuffleQuestions" value={shuffleQuestions ? 'on' : ''} />
 	<input type="hidden" name="allowBackNavigation" value={allowBackNavigation ? 'on' : ''} />
 	<input type="hidden" name="isVisibleAfterExpiry" value={isVisibleAfterExpiry ? 'on' : ''} />

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { mediaKind } from '$lib/media';
+	import { mediaKind } from '#lib/media.ts';
 
 	let { mediaUrl }: { mediaUrl: string | null | undefined } = $props();
 </script>

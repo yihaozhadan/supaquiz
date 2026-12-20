@@ -15,12 +15,12 @@ import {
 } from 'drizzle-orm';
 import { db } from './db';
 import { attempt, question, questionGroup, quiz } from './db/schema';
-import { servedQuestionCount } from '$lib/question-selection';
+import { servedQuestionCount } from '#lib/question-selection.ts';
 import {
 	getEffectiveStatus,
 	type EffectiveQuizStatus,
 	type StoredQuizStatus
-} from '$lib/quiz-status';
+} from '#lib/quiz-status.ts';
 
 export interface PublicQuizSummary {
 	id: string;

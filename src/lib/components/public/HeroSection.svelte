@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { ArrowRight, ExternalLink } from 'lucide-svelte';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { ArrowRight, ExternalLink } from '@lucide/svelte';
+	import { resolve } from '$app/paths';
+	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 
 	let {
 		githubUrl = 'https://github.com/yihaozhadan/supaquiz'
@@ -36,13 +37,14 @@
 			</p>
 			<div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
 				<a
-					href="/quizzes"
+					href={resolve('/(public)/quizzes')}
 					class={buttonVariants({ size: 'lg', class: 'min-h-11 w-full sm:w-auto' })}
 				>
 					Browse Quizzes
 					<ArrowRight class="ml-2 h-4 w-4" />
 				</a>
 				{#if githubUrl}
+					<!-- eslint-disable svelte/no-navigation-without-resolve -- githubUrl is an external URL prop -->
 					<a
 						href={githubUrl}
 						target="_blank"
@@ -56,6 +58,7 @@
 						<ExternalLink class="mr-2 h-4 w-4" />
 						View on GitHub
 					</a>
+					<!-- eslint-enable svelte/no-navigation-without-resolve -->
 				{/if}
 			</div>
 		</div>
