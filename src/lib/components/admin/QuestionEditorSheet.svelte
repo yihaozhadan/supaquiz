@@ -8,9 +8,21 @@
 	import * as Select from '$lib/components/ui/select';
 	import { Badge } from '$lib/components/ui/badge';
 	import { Label } from '$lib/components/ui/label';
-	import { Plus, Trash2, Upload, FileImage, X, Loader2, Code, Link } from 'lucide-svelte';
+	import { DEFAULT_WRITING_MAX_SCORE } from '$lib/constants';
+	import {
+		Plus,
+		Trash2,
+		Upload,
+		FileImage,
+		X,
+		Loader2,
+		Code,
+		Link,
+		ChevronUp,
+		ChevronDown
+	} from 'lucide-svelte';
 
-	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb';
+	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
 
 	interface Option {
 		id: string;
@@ -27,6 +39,8 @@
 		mediaUrl?: string | null;
 		options?: Option[];
 		correctAnswer?: string | string[];
+		/** Maximum points a reviewer can assign; writing questions only. */
+		maxScore?: number | null;
 		orderIndex?: number;
 		groupId?: string | null;
 	}
@@ -55,7 +69,8 @@
 	let codeSnippet = $state('');
 	let options = $state<Option[]>([]);
 	let trueFalseAnswer = $state<'true' | 'false'>('true');
-	let fitbAnswer = $state('');
+	/** Max points for writing questions; kept as a string for the number input. */
+	let maxScoreInput = $state('10');
 	let mediaUrl = $state<string | null>(null);
 	let mediaFileName = $state<string | null>(null);
 	let mediaFile = $state<File | null>(null);
@@ -85,15 +100,35 @@
 		{ value: 'mcq_single', label: 'Single Choice' },
 		{ value: 'mcq_multi', label: 'Multiple Choice' },
 		{ value: 'true_false', label: 'True / False' },
-		{ value: 'fitb', label: 'Fill in the Blank' }
+		{ value: 'writing', label: 'Writing (Essay)' },
+		{ value: 'ordering', label: 'Ordering' }
 	];
 
 	const typeBadgeVariant: Record<QuestionType, 'default' | 'secondary' | 'outline'> = {
 		mcq_single: 'default',
 		mcq_multi: 'secondary',
 		true_false: 'outline',
-		fitb: 'default'
+		writing: 'default',
+		ordering: 'secondary'
 	};
+
+	function orderingOptionsFor(question: QuestionData): Option[] {
+		const baseOptions = question.options?.length
+			? question.options.map((o) => ({ ...o, isCorrect: false }))
+			: [
+					{ id: crypto.randomUUID(), text: '', isCorrect: false },
+					{ id: crypto.randomUUID(), text: '', isCorrect: false }
+				];
+		const correctIds = Array.isArray(question.correctAnswer)
+			? question.correctAnswer.map(String)
+			: [];
+		if (correctIds.length === 0) return baseOptions;
+
+		const byId = new Map(baseOptions.map((o) => [String(o.id), o]));
+		const ordered = correctIds.map((id) => byId.get(id)).filter((o): o is Option => Boolean(o));
+		const used = new Set(ordered.map((o) => o.id));
+		return [...ordered, ...baseOptions.filter((o) => !used.has(o.id))];
+	}
 
 	// Reset form when sheet opens or question changes
 	$effect(() => {
@@ -129,13 +164,16 @@
 						...o,
 						isCorrect: correctIds.has(String(o.id)) || correctIds.has(String(o.text))
 					}));
+				} else if (question.type === 'ordering') {
+					options = orderingOptionsFor(question);
 				} else if (question.type === 'true_false') {
 					trueFalseAnswer =
 						question.correctAnswer != null && String(question.correctAnswer) === 'false'
 							? 'false'
 							: 'true';
-				} else if (question.type === 'fitb') {
-					fitbAnswer = question.correctAnswer == null ? '' : String(question.correctAnswer);
+				} else if (question.type === 'writing') {
+					maxScoreInput =
+						question.maxScore != null ? String(question.maxScore) : String(DEFAULT_WRITING_MAX_SCORE);
 				}
 			} else {
 				resetForm();
@@ -146,7 +184,11 @@
 
 	// When type changes, ensure proper default fields
 	$effect(() => {
-		if (open && (type === 'mcq_single' || type === 'mcq_multi') && options.length === 0) {
+		if (
+			open &&
+			(type === 'mcq_single' || type === 'mcq_multi' || type === 'ordering') &&
+			options.length === 0
+		) {
 			options = [
 				{ id: crypto.randomUUID(), text: '', isCorrect: false },
 				{ id: crypto.randomUUID(), text: '', isCorrect: false }
@@ -165,7 +207,7 @@
 			{ id: crypto.randomUUID(), text: '', isCorrect: false }
 		];
 		trueFalseAnswer = 'true';
-		fitbAnswer = '';
+		maxScoreInput = String(DEFAULT_WRITING_MAX_SCORE);
 		mediaUrl = null;
 		mediaFileName = null;
 		mediaFile = null;
@@ -188,6 +230,14 @@
 
 	function updateOptionText(index: number, value: string) {
 		options = options.map((opt, i) => (i === index ? { ...opt, text: value } : opt));
+	}
+
+	function moveOption(index: number, direction: 'up' | 'down') {
+		const target = direction === 'up' ? index - 1 : index + 1;
+		if (target < 0 || target >= options.length) return;
+		const next = [...options];
+		[next[index], next[target]] = [next[target], next[index]];
+		options = next;
 	}
 
 	function setSingleCorrect(index: number) {
@@ -286,24 +336,31 @@
 
 	const mediaIsImage = $derived(
 		(mediaFile && mediaFile.type.startsWith('image/')) ||
-			(mediaUrl &&
-				!mediaFile &&
-				/\.(jpg|jpeg|png|gif|webp)$/i.test(mediaUrl.split(/[?#]/)[0]))
+			(mediaUrl && !mediaFile && /\.(jpg|jpeg|png|gif|webp)$/i.test(mediaUrl.split(/[?#]/)[0]))
 	);
 
 	const correctAnswerValue = $derived.by(() => {
 		if (type === 'mcq_single' || type === 'mcq_multi') {
 			return JSON.stringify(options.filter((o) => o.isCorrect).map((o) => o.id));
+		} else if (type === 'ordering') {
+			return JSON.stringify(options.map((o) => o.id));
 		} else if (type === 'true_false') {
 			return trueFalseAnswer;
 		} else {
-			return fitbAnswer;
+			// Writing questions are graded manually and have no correct answer.
+			return '';
 		}
 	});
 
 	const optionsJson = $derived.by(() => {
-		if (type !== 'mcq_single' && type !== 'mcq_multi') return '';
-		return JSON.stringify(options.map(({ id, text, isCorrect }) => ({ id, text, isCorrect })));
+		if (type !== 'mcq_single' && type !== 'mcq_multi' && type !== 'ordering') return '';
+		return JSON.stringify(
+			options.map(({ id, text, isCorrect }) => ({
+				id,
+				text,
+				isCorrect: type === 'ordering' ? false : isCorrect
+			}))
+		);
 	});
 
 	const canSubmit = $derived.by(() => {
@@ -312,9 +369,11 @@
 			if (options.length < 2) return false;
 			if (options.some((o) => !o.text.trim())) return false;
 			if (!options.some((o) => o.isCorrect)) return false;
-		} else if (type === 'fitb') {
-			if (!fitbAnswer.trim()) return false;
+		} else if (type === 'ordering') {
+			if (options.length < 2) return false;
+			if (options.some((o) => !o.text.trim())) return false;
 		}
+		// writing: graded manually by reviewers — only a valid max score is needed
 		return true;
 	});
 
@@ -360,7 +419,7 @@
 					isSubmitting = false;
 					if (result.type === 'failure') {
 						const data = await result.data;
-						submitError = (data as any)?.error || 'Failed to save question';
+						submitError = (data as { error?: string })?.error || 'Failed to save question';
 					} else {
 						await update();
 						await invalidateAll();
@@ -395,7 +454,7 @@
 						{typeOptions.find((t) => t.value === type)?.label}
 					</Select.Trigger>
 					<Select.Content>
-						{#each typeOptions as opt}
+						{#each typeOptions as opt (opt.value)}
 							<Select.Item value={opt.value}>{opt.label}</Select.Item>
 						{/each}
 					</Select.Content>
@@ -420,8 +479,7 @@
 						</Select.Content>
 					</Select.Root>
 					<p class="text-xs text-muted-foreground">
-						Questions in a group may be randomly sampled per attempt based on the group's
-						settings.
+						Questions in a group may be randomly sampled per attempt based on the group's settings.
 					</p>
 				</div>
 			{/if}
@@ -518,6 +576,80 @@
 						Add Option
 					</Button>
 				</div>
+			{:else if type === 'ordering'}
+				<div class="space-y-3">
+					<div class="flex items-center justify-between gap-3">
+						<Label>Items in correct order <span class="text-destructive">*</span></Label>
+						<span class="text-right text-xs text-muted-foreground">
+							Participants will arrange a shuffled copy
+						</span>
+					</div>
+					<ol class="space-y-2">
+						{#each options as option, index (option.id)}
+							<li class="flex items-center gap-2">
+								<span
+									class="flex size-8 shrink-0 items-center justify-center rounded-md border border-border bg-muted/50 text-xs font-semibold text-muted-foreground"
+									aria-hidden="true"
+								>
+									{index + 1}
+								</span>
+								<Input
+									type="text"
+									value={option.text}
+									oninput={(e) =>
+										updateOptionText(index, (e.currentTarget as HTMLInputElement).value)}
+									placeholder={`Item ${index + 1}`}
+									aria-label={`Ordering item ${index + 1}`}
+									class="flex-1"
+									required
+								/>
+								<div class="flex shrink-0 flex-col gap-0.5">
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-sm"
+										disabled={index === 0}
+										onclick={() => moveOption(index, 'up')}
+										aria-label={`Move item ${index + 1} up`}
+										class="h-5 cursor-pointer"
+									>
+										<ChevronUp class="size-3.5" />
+									</Button>
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-sm"
+										disabled={index === options.length - 1}
+										onclick={() => moveOption(index, 'down')}
+										aria-label={`Move item ${index + 1} down`}
+										class="h-5 cursor-pointer"
+									>
+										<ChevronDown class="size-3.5" />
+									</Button>
+								</div>
+								{#if options.length > 2}
+									<Button
+										type="button"
+										variant="ghost"
+										size="icon-sm"
+										onclick={() => removeOption(index)}
+										aria-label={`Remove item ${index + 1}`}
+										class="cursor-pointer"
+									>
+										<Trash2 class="size-4 text-destructive" />
+									</Button>
+								{/if}
+							</li>
+						{/each}
+					</ol>
+					<Button type="button" variant="outline" size="sm" onclick={addOption} class="w-full">
+						<Plus class="size-4" />
+						Add Item
+					</Button>
+					<p class="text-xs text-muted-foreground">
+						The sequence shown here is the correct answer. Ordering is scored all-or-nothing.
+					</p>
+				</div>
 			{:else if type === 'true_false'}
 				<div class="space-y-2">
 					<Label>Correct Answer <span class="text-destructive">*</span></Label>
@@ -548,18 +680,23 @@
 						</button>
 					</div>
 				</div>
-			{:else if type === 'fitb'}
+			{:else if type === 'writing'}
 				<div class="space-y-2">
-					<Label for="fitb-answer">Correct Answer <span class="text-destructive">*</span></Label>
+					<Label for="writing-max-score">Max Score</Label>
 					<Input
-						id="fitb-answer"
-						name="correctAnswer"
-						bind:value={fitbAnswer}
-						placeholder="Enter the correct answer"
-						required
+						id="writing-max-score"
+						name="maxScore"
+						type="number"
+						min={1}
+						max={1000}
+						step={1}
+						bind:value={maxScoreInput}
+						class="w-28"
 					/>
 					<p class="text-xs text-muted-foreground">
-						Answer matching is case-insensitive and trims whitespace.
+						Writing answers cannot be auto-graded. Participant essays go to the grading queue,
+						where a reviewer awards a score up to the max and optional feedback. Participants see
+						&ldquo;pending review&rdquo; until then.
 					</p>
 				</div>
 			{/if}
@@ -660,9 +797,7 @@
 				{#if !mediaFile}
 					<div class="space-y-1.5">
 						<div class="relative">
-							<Link
-								class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-							/>
+							<Link class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
 								type="url"
 								name="mediaUrl"

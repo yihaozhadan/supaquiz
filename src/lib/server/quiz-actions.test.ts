@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from './db';
 import { quiz, question } from './db/schema';
-import { toggleQuizStatus, createQuestion } from './quiz-actions';
+import { toggleQuizStatus, createQuestion, normalizeCorrectAnswer } from './quiz-actions';
 import { MAX_QUESTIONS_PER_QUIZ } from '$lib/constants';
 import { eq } from 'drizzle-orm';
 
@@ -148,6 +148,38 @@ describe('Quiz Constraints', () => {
 			expect(result.success).toBe(true);
 		});
 
+		it('should accept ordering questions with an ordered correctAnswer array', async () => {
+			vi.mocked(db.query.question.findMany).mockResolvedValue([]);
+			const optionA = '123e4567-e89b-12d3-a456-426614174101';
+			const optionB = '123e4567-e89b-12d3-a456-426614174102';
+			const optionC = '123e4567-e89b-12d3-a456-426614174103';
+
+			const formData = new FormData();
+			formData.append('quizId', '123e4567-e89b-12d3-a456-426614174000');
+			formData.append('type', 'ordering');
+			formData.append('text', 'Put these events in order');
+			formData.append(
+				'options',
+				JSON.stringify([
+					{ id: optionA, text: 'First', isCorrect: false },
+					{ id: optionB, text: 'Second', isCorrect: false },
+					{ id: optionC, text: 'Third', isCorrect: false }
+				])
+			);
+			formData.append('correctAnswer', JSON.stringify([optionA, optionB, optionC]));
+			formData.append('orderIndex', '0');
+
+			vi.mocked(db.insert).mockReturnValue({
+				values: vi.fn().mockReturnValue({
+					returning: vi.fn().mockResolvedValue([{ id: '123e4567-e89b-12d3-a456-426614174001' }])
+				})
+			} as any);
+
+			const result = await createQuestion(formData);
+
+			expect(result.success).toBe(true);
+		});
+
 		it(`should reject adding question when ${MAX_QUESTIONS_PER_QUIZ} questions exist`, async () => {
 			const mockQuestions = Array.from({ length: MAX_QUESTIONS_PER_QUIZ }, (_, i) => ({
 				id: `123e4567-e89b-12d3-a456-426614174${String(i).padStart(3, '0')}`,
@@ -168,5 +200,13 @@ describe('Quiz Constraints', () => {
 			expect(result.success).toBe(false);
 			expect(result.error).toBe(`Maximum ${MAX_QUESTIONS_PER_QUIZ} questions per quiz`);
 		});
+	});
+});
+
+describe('normalizeCorrectAnswer', () => {
+	it('normalizes ordering answers as arrays', () => {
+		expect(normalizeCorrectAnswer('ordering', '["a","b","c"]')).toEqual(['a', 'b', 'c']);
+		expect(normalizeCorrectAnswer('ordering', ['a', 'b', 'c'])).toEqual(['a', 'b', 'c']);
+		expect(normalizeCorrectAnswer('ordering', null)).toEqual([]);
 	});
 });

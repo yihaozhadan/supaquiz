@@ -30,6 +30,8 @@ export interface QuizExportData {
 		correctAnswer: unknown;
 		explanation: string | null;
 		codeSnippet: string | null;
+		/** Maximum points for writing questions; null otherwise. */
+		maxScore: number | null;
 		orderIndex: number;
 		groupName: string | null;
 	}>;
@@ -37,6 +39,8 @@ export interface QuizExportData {
 	groups?: Array<{
 		name: string;
 		pickCount: number | null;
+		description: string | null;
+		pinDescription: boolean;
 		orderIndex: number;
 	}>;
 }
@@ -79,12 +83,15 @@ export async function exportQuiz(id: string): Promise<QuizExportData | null> {
 			correctAnswer: q.correctAnswer,
 			explanation: q.explanation,
 			codeSnippet: q.codeSnippet,
+			maxScore: q.maxScore ?? null,
 			orderIndex: q.orderIndex,
 			groupName: q.groupId ? (groupNameById.get(q.groupId) ?? null) : null
 		})),
 		groups: quizData.groups.map((g) => ({
 			name: g.name,
 			pickCount: g.pickCount,
+			description: g.description ?? null,
+			pinDescription: g.pinDescription ?? false,
 			orderIndex: g.orderIndex
 		}))
 	};
@@ -98,6 +105,31 @@ export async function exportQuiz(id: string): Promise<QuizExportData | null> {
  * be found on disk, the question is imported without media and a warning
  * is returned.
  */
+/**
+ * Tolerate exports from older versions in which free-text answers used the
+ * retired `fitb` type: map them onto `writing` and drop their (no longer
+ * meaningful) correct answer.
+ */
+function normalizeLegacyQuestionTypes(parsedJson: unknown): unknown {
+	if (
+		typeof parsedJson !== 'object' ||
+		parsedJson === null ||
+		!Array.isArray((parsedJson as { questions?: unknown }).questions)
+	) {
+		return parsedJson;
+	}
+	const obj = parsedJson as { questions: unknown[] };
+	return {
+		...obj,
+		questions: obj.questions.map((q) => {
+			if (typeof q !== 'object' || q === null) return q;
+			const record = q as Record<string, unknown>;
+			if (record.type !== 'fitb') return q;
+			return { ...record, type: 'writing', correctAnswer: '' };
+		})
+	};
+}
+
 export async function importQuiz(jsonText: string) {
 	let parsedJson: unknown;
 	try {
@@ -106,7 +138,7 @@ export async function importQuiz(jsonText: string) {
 		return { success: false as const, error: 'File is not valid JSON' };
 	}
 
-	const parsed = quizExportSchema.safeParse(parsedJson);
+	const parsed = quizExportSchema.safeParse(normalizeLegacyQuestionTypes(parsedJson));
 	if (!parsed.success) {
 		return { success: false as const, error: 'Invalid quiz export format' };
 	}
@@ -133,6 +165,8 @@ export async function importQuiz(jsonText: string) {
 				quizId: newQuiz[0].id,
 				name: g.name,
 				pickCount: g.pickCount ?? null,
+				description: g.description ?? null,
+				pinDescription: g.pinDescription ?? false,
 				orderIndex: g.orderIndex
 			}))
 		);
@@ -167,6 +201,7 @@ export async function importQuiz(jsonText: string) {
 				correctAnswer: q.correctAnswer,
 				explanation: q.explanation ?? null,
 				codeSnippet: q.codeSnippet ?? null,
+				maxScore: q.maxScore ?? null,
 				orderIndex: q.orderIndex
 			});
 		}

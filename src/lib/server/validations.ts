@@ -41,19 +41,25 @@ export const questionGroupCreateSchema = z.object({
 	quizId: z.uuid(),
 	name: z.string().min(1).max(100),
 	/** Random questions sampled from this group per attempt; null = all. */
-	pickCount: z.number().int().min(1).nullable().default(null)
+	pickCount: z.number().int().min(1).nullable().default(null),
+	/** Optional description shown with the group's questions on the take page. */
+	description: z.string().max(2000).nullable().default(null),
+	/** Keep the description pinned at the top while scrolling the group's questions. */
+	pinDescription: z.boolean().default(false)
 });
 
 export const questionGroupUpdateSchema = z.object({
 	id: z.uuid(),
 	name: z.string().min(1).max(100),
-	pickCount: z.number().int().min(1).nullable().default(null)
+	pickCount: z.number().int().min(1).nullable().default(null),
+	description: z.string().max(2000).nullable().default(null),
+	pinDescription: z.boolean().default(false)
 });
 
 export const questionCreateSchema = z.object({
 	quizId: z.uuid(),
 	groupId: z.uuid().nullable().optional(),
-	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'fitb']),
+	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'writing', 'ordering']),
 	text: z.string().min(1).max(2000),
 	mediaUrl: z
 		.string()
@@ -64,9 +70,11 @@ export const questionCreateSchema = z.object({
 		.optional(),
 	options: z.array(questionOptionSchema).optional(),
 	correctAnswer: z.union([
-		z.string(), // For fitb and true_false
-		z.array(z.string()) // For mcq_multi
+		z.string(), // For true_false; writing stores an empty string
+		z.array(z.string()) // For mcq_multi and ordering
 	]),
+	/** Maximum points a reviewer can assign; only meaningful for writing questions. */
+	maxScore: z.number().int().min(1).max(1000).nullable().optional(),
 	explanation: z.string().max(2000).optional(),
 	codeSnippet: z.string().max(10000).optional(),
 	orderIndex: z.number().int().min(0)
@@ -81,12 +89,20 @@ export const quizStatusToggleSchema = z.object({
 	status: z.enum(['draft', 'active', 'archived'])
 });
 
+/** Reviewer input when grading a writing answer: a score plus optional feedback. */
+export const writingGradeSchema = z.object({
+	id: z.uuid(),
+	score: z.coerce.number().min(0).max(1000),
+	feedback: z.string().max(2000).optional()
+});
+
 export const quizExportQuestionSchema = z.object({
-	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'fitb']),
+	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'writing', 'ordering']),
 	text: z.string().min(1).max(2000),
 	mediaUrl: z.string().max(500).nullable().optional(),
 	options: z.array(questionOptionSchema).nullable().optional(),
 	correctAnswer: z.union([z.string(), z.array(z.string())]),
+	maxScore: z.number().int().min(1).max(1000).nullable().optional(),
 	explanation: z.string().max(2000).nullable().optional(),
 	codeSnippet: z.string().max(10000).nullable().optional(),
 	orderIndex: z.number().int().min(0),
@@ -96,6 +112,8 @@ export const quizExportQuestionSchema = z.object({
 export const quizExportGroupSchema = z.object({
 	name: z.string().min(1).max(100),
 	pickCount: z.number().int().min(1).nullable().optional(),
+	description: z.string().max(2000).nullable().optional(),
+	pinDescription: z.boolean().default(false),
 	orderIndex: z.number().int().min(0).default(0)
 });
 

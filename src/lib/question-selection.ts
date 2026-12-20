@@ -93,6 +93,69 @@ export function selectQuestionOrder(
 }
 
 /**
+ * Group metadata used to render sections on the take page.
+ */
+export interface SectionGroup {
+	id: string;
+	name: string;
+	description: string | null;
+	pinDescription: boolean;
+}
+
+/**
+ * One section of the one-page take view: a group (null = ungrouped questions,
+ * rendered without a header) and its served questions, numbered in display
+ * order.
+ */
+export interface QuestionSection<T> {
+	group: SectionGroup | null;
+	questions: (T & { number: number })[];
+}
+
+/**
+ * Group served questions into take-page sections so each group's questions
+ * appear together on the one-page view: ungrouped questions first, then each
+ * group in the given order. The served order inside a section is preserved.
+ * Returns null when no served question belongs to a known group, so the
+ * caller can fall back to the flat list.
+ */
+export function buildQuestionSections<
+	T extends { id: string; groupId?: string | null },
+	G extends SectionGroup
+>(questions: readonly T[], groups: readonly G[]): QuestionSection<T>[] | null {
+	const groupById = new Map(groups.map((g) => [g.id, g]));
+	const hasGrouped = questions.some((q) => q.groupId != null && groupById.has(q.groupId));
+	if (!hasGrouped) return null;
+
+	const sections: QuestionSection<T>[] = [];
+	let number = 0;
+
+	const ungrouped = questions.filter((q) => q.groupId == null || !groupById.has(q.groupId));
+	if (ungrouped.length > 0) {
+		sections.push({
+			group: null,
+			questions: ungrouped.map((q) => ({ ...q, number: ++number }))
+		});
+	}
+
+	for (const g of groups) {
+		const members = questions.filter((q) => q.groupId === g.id);
+		if (members.length === 0) continue;
+		sections.push({
+			group: {
+				id: g.id,
+				name: g.name,
+				description: g.description,
+				pinDescription: g.pinDescription
+			},
+			questions: members.map((q) => ({ ...q, number: ++number }))
+		});
+	}
+
+	return sections;
+}
+
+/**
  * How many questions an attempt serves, computed from aggregate counts only
  * (no id list needed). Mirrors the sampling rules of selectQuestionOrder:
  * ungrouped questions always serve, each group contributes min(pick, size),

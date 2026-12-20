@@ -14,6 +14,8 @@
 	import { toasts } from '$lib/components/admin/toast';
 	import {
 		ArrowLeft,
+		CheckCircle2,
+		Hourglass,
 		Search,
 		Download,
 		FileText,
@@ -26,6 +28,14 @@
 		Eye
 	} from 'lucide-svelte';
 	import { attemptsToCsv, attemptsToJson } from '$lib/results-format';
+	import { SvelteMap } from 'svelte/reactivity';
+	import {
+		finalPercentage,
+		finalScore,
+		finalTotal,
+		type WritingAnswerReview,
+		type WritingReviewInfo
+	} from '$lib/writing-review';
 
 	let { data, form } = $props();
 
@@ -34,7 +44,7 @@
 		if (form?.success) toasts.success(String(form.success));
 	});
 
-	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb';
+	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
 
 	interface AttemptSummary {
 		id: string;
@@ -47,6 +57,8 @@
 		totalQuestions: number;
 		timeTakenSeconds: number;
 		submittedAt: Date | string;
+		/** Manual review state of the attempt's writing answers, if any. */
+		writing?: WritingReviewInfo | null;
 		percentage?: number;
 	}
 
@@ -110,7 +122,11 @@
 			})
 			.map((a) => ({
 				...a,
-				percentage: percentage(a.score, a.totalQuestions)
+				percentage: finalPercentage({
+					score: a.score,
+					totalQuestions: a.totalQuestions,
+					writing: a.writing ?? undefined
+				})
 			}))
 	);
 
@@ -119,6 +135,7 @@
 		{ id: 'participantName', header: 'Participant', sortable: true },
 		{ id: 'score', header: 'Score', sortable: true, class: 'w-24' },
 		{ id: 'percentage', header: 'Percentage', sortable: true, class: 'w-28' },
+		{ id: 'writing', header: 'Writing', class: 'w-28' },
 		{ id: 'timeTakenSeconds', header: 'Time Taken', sortable: true, class: 'w-28' },
 		{ id: 'submittedAt', header: 'Submitted', sortable: true, class: 'w-36' },
 		{ id: 'actions', header: '', class: 'w-16 text-right', headerClass: 'text-right' }
@@ -141,9 +158,15 @@
 		});
 	}
 
-	function percentage(score: number, total: number): number {
-		return total > 0 ? Math.round((score / total) * 100) : 0;
-	}
+	const reviewsByAttempt = $derived.by(() => {
+		const map = new SvelteMap<string, WritingAnswerReview[]>();
+		for (const r of data.writingReviews) {
+			const list = map.get(r.attemptId) ?? [];
+			list.push(r);
+			map.set(r.attemptId, list);
+		}
+		return map;
+	});
 
 	function scoreVariant(pct: number): 'default' | 'secondary' | 'destructive' {
 		if (pct >= 80) return 'default';
@@ -167,6 +190,8 @@
 		const questions = (data.quiz.questions ?? []) as QuizQuestion[];
 		return {
 			...attempt,
+			writing: attempt.writing ?? null,
+			reviews: reviewsByAttempt.get(attempt.id) ?? [],
 			questions: questions.map((q) => ({
 				id: q.id,
 				type: q.type,
@@ -331,9 +356,25 @@
 					{/if}
 				</button>
 			{:else if column.id === 'score'}
-				<span class="font-mono text-sm">{attempt.score}/{attempt.totalQuestions}</span>
+				<span class="font-mono text-sm">
+					{finalScore(attempt)}/{finalTotal(attempt)}
+				</span>
 			{:else if column.id === 'percentage'}
 				<Badge variant={scoreVariant(attempt.percentage)}>{attempt.percentage}%</Badge>
+			{:else if column.id === 'writing'}
+				{#if !attempt.writing || attempt.writing.totalCount === 0}
+					<span class="text-muted-foreground">—</span>
+				{:else if attempt.writing.pendingCount > 0}
+					<Badge variant="outline" class="gap-1">
+						<Hourglass class="h-3 w-3" />
+						Pending {attempt.writing.pendingCount}
+					</Badge>
+				{:else}
+					<Badge variant="secondary" class="gap-1">
+						<CheckCircle2 class="h-3 w-3" />
+						Graded
+					</Badge>
+				{/if}
 			{:else if column.id === 'timeTakenSeconds'}
 				{formatTime(attempt.timeTakenSeconds)}
 			{:else if column.id === 'submittedAt'}

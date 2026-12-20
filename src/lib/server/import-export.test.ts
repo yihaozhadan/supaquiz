@@ -73,7 +73,17 @@ describe('Quiz Import/Export', () => {
 						groupId: 'g1'
 					}
 				],
-				groups: [{ id: 'g1', quizId: 'quiz-1', name: 'Basics', pickCount: 1, orderIndex: 0 }]
+				groups: [
+					{
+						id: 'g1',
+						quizId: 'quiz-1',
+						name: 'Basics',
+						pickCount: 1,
+						description: 'Start with the fundamentals.',
+						pinDescription: true,
+						orderIndex: 0
+					}
+				]
 			} as any);
 
 			const result = await exportQuiz('quiz-1');
@@ -83,7 +93,15 @@ describe('Quiz Import/Export', () => {
 			expect(result?.questions).toHaveLength(1);
 			expect(result?.questions[0].text).toBe('Is this true?');
 			expect(result?.questions[0].groupName).toBe('Basics');
-			expect(result?.groups).toEqual([{ name: 'Basics', pickCount: 1, orderIndex: 0 }]);
+			expect(result?.groups).toEqual([
+				{
+					name: 'Basics',
+					pickCount: 1,
+					description: 'Start with the fundamentals.',
+					pinDescription: true,
+					orderIndex: 0
+				}
+			]);
 			// Quiz/question ids and status should not be present in export
 			expect((result?.quiz as any).id).toBeUndefined();
 			expect((result?.questions[0] as any).id).toBeUndefined();
@@ -161,6 +179,113 @@ describe('Quiz Import/Export', () => {
 			expect(insertedQuestions[0]).toMatchObject({ quizId: 'new-quiz-id', text: 'Pick one' });
 		});
 
+		it('imports ordering questions with their sequence intact', async () => {
+			vi.mocked(db.insert).mockImplementation(
+				() =>
+					({
+						values: vi.fn((values: any) => {
+							if (Array.isArray(values)) insertedQuestions.push(...values);
+							else insertedQuizzes.push(values);
+							return {
+								returning: vi
+									.fn()
+									.mockResolvedValue(
+										Array.isArray(values) ? values : [{ ...values, id: 'new-quiz-id' }]
+									)
+							};
+						})
+					}) as any
+			);
+
+			const optionA = '123e4567-e89b-12d3-a456-426614174101';
+			const optionB = '123e4567-e89b-12d3-a456-426614174102';
+			const exportData = {
+				version: 1,
+				quiz: {
+					title: 'Ordering Quiz',
+					description: 'Desc',
+					shuffleQuestions: false,
+					allowBackNavigation: true,
+					revealAnswersAfter: 'immediate',
+					intakeFormSchema: [],
+					isPublic: true,
+					isVisibleAfterExpiry: true
+				},
+				questions: [
+					{
+						type: 'ordering',
+						text: 'Arrange the steps',
+						mediaUrl: null,
+						options: [
+							{ id: optionA, text: 'First', isCorrect: false },
+							{ id: optionB, text: 'Second', isCorrect: false }
+						],
+						correctAnswer: [optionA, optionB],
+						orderIndex: 0
+					}
+				]
+			};
+
+			const result = await importQuiz(JSON.stringify(exportData));
+
+			expect(result.success).toBe(true);
+			expect(insertedQuestions[0]).toMatchObject({
+				type: 'ordering',
+				correctAnswer: [optionA, optionB]
+			});
+		});
+
+		it('imports legacy fitb questions as writing with an empty correct answer', async () => {
+			vi.mocked(db.insert).mockImplementation(
+				() =>
+					({
+						values: vi.fn((values: any) => {
+							if (Array.isArray(values)) insertedQuestions.push(...values);
+							else insertedQuizzes.push(values);
+							return {
+								returning: vi
+									.fn()
+									.mockResolvedValue(
+										Array.isArray(values) ? values : [{ ...values, id: 'new-quiz-id' }]
+									)
+							};
+						})
+					}) as any
+			);
+
+			const exportData = {
+				version: 1,
+				quiz: {
+					title: 'Legacy Quiz',
+					description: 'Desc',
+					shuffleQuestions: false,
+					allowBackNavigation: true,
+					revealAnswersAfter: 'immediate',
+					intakeFormSchema: [],
+					isPublic: true
+				},
+				questions: [
+					{
+						type: 'fitb',
+						text: 'Capital of France?',
+						mediaUrl: null,
+						options: null,
+						correctAnswer: 'Paris',
+						orderIndex: 0
+					}
+				]
+			};
+
+			const result = await importQuiz(JSON.stringify(exportData));
+
+			expect(result.success).toBe(true);
+			expect(insertedQuestions[0]).toMatchObject({
+				type: 'writing',
+				text: 'Capital of France?',
+				correctAnswer: ''
+			});
+		});
+
 		it('warns when a referenced media file is missing', async () => {
 			vi.mocked(copyQuestionMedia).mockResolvedValue(null);
 			vi.mocked(db.insert).mockImplementation(
@@ -197,11 +322,12 @@ describe('Quiz Import/Export', () => {
 				},
 				questions: [
 					{
-						type: 'fitb',
+						type: 'writing',
 						text: 'Fill in',
 						mediaUrl: '/uploads/quizzes/old-id/some.png',
 						options: null,
-						correctAnswer: 'answer',
+						correctAnswer: '',
+						maxScore: 10,
 						explanation: null,
 						codeSnippet: null,
 						orderIndex: 0
@@ -249,25 +375,33 @@ describe('Quiz Import/Export', () => {
 				},
 				questions: [
 					{
-						type: 'fitb',
+						type: 'writing',
 						text: 'Grouped question',
 						mediaUrl: null,
 						options: null,
-						correctAnswer: 'a',
+						correctAnswer: '',
 						orderIndex: 0,
 						groupName: 'Basics'
 					},
 					{
-						type: 'fitb',
+						type: 'writing',
 						text: 'Orphaned question',
 						mediaUrl: null,
 						options: null,
-						correctAnswer: 'b',
+						correctAnswer: '',
 						orderIndex: 1,
 						groupName: 'Missing Group'
 					}
 				],
-				groups: [{ name: 'Basics', pickCount: 2, orderIndex: 0 }]
+				groups: [
+					{
+						name: 'Basics',
+						pickCount: 2,
+						description: 'Round-tripped description.',
+						pinDescription: true,
+						orderIndex: 0
+					}
+				]
 			};
 
 			const result = await importQuiz(JSON.stringify(exportData));
@@ -278,7 +412,9 @@ describe('Quiz Import/Export', () => {
 			expect(insertedGroups[0]).toMatchObject({
 				quizId: 'new-quiz-id',
 				name: 'Basics',
-				pickCount: 2
+				pickCount: 2,
+				description: 'Round-tripped description.',
+				pinDescription: true
 			});
 			expect(insertedQuestions[0].groupId).toBe(insertedGroups[0].id);
 			expect(insertedQuestions[1].groupId).toBeNull();

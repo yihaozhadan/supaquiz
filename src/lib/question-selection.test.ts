@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { selectQuestionOrder, shuffleArray } from './question-selection';
+import { buildQuestionSections, selectQuestionOrder, shuffleArray } from './question-selection';
 
 const pool = Array.from({ length: 10 }, (_, i) => `q${i}`);
 const questionPool = pool.map((id) => ({ id }));
@@ -122,7 +122,10 @@ describe('selectQuestionOrder with groups', () => {
 	});
 
 	it('treats questions referencing unknown groups as ungrouped', () => {
-		const questions = [{ id: 'x1', groupId: 'ghost' }, { id: 'a1', groupId: 'gA' }];
+		const questions = [
+			{ id: 'x1', groupId: 'ghost' },
+			{ id: 'a1', groupId: 'gA' }
+		];
 		const result = selectQuestionOrder(questions, {
 			shuffle: false,
 			groups: [{ id: 'gA', pickCount: 1 }]
@@ -153,5 +156,66 @@ describe('selectQuestionOrder with groups', () => {
 			)
 		);
 		expect(seen.size).toBeGreaterThan(1);
+	});
+});
+
+describe('buildQuestionSections', () => {
+	const groups = [
+		{ id: 'gA', name: 'Geography', description: 'Capitals and flags.', pinDescription: true },
+		{ id: 'gB', name: 'Science', description: null, pinDescription: false }
+	];
+
+	it('returns null when no question belongs to a known group', () => {
+		expect(buildQuestionSections([{ id: 'q1', groupId: null }], groups)).toBeNull();
+		expect(buildQuestionSections([{ id: 'q1', groupId: 'gone' }], groups)).toBeNull();
+		expect(buildQuestionSections([{ id: 'q1' }], [])).toBeNull();
+	});
+
+	it('puts ungrouped questions first, then groups in order, numbered in display order', () => {
+		const questions = [
+			{ id: 'q1', groupId: 'gA' },
+			{ id: 'q2', groupId: null },
+			{ id: 'q3', groupId: 'gB' },
+			{ id: 'q4', groupId: 'gA' },
+			{ id: 'q5', groupId: 'gone' }
+		];
+		const sections = buildQuestionSections(questions, groups);
+		expect(sections).not.toBeNull();
+		expect(sections!.map((s) => s.group?.id ?? null)).toEqual([null, 'gA', 'gB']);
+		// q5 points at an unknown group, so it counts as ungrouped.
+		expect(sections![0].questions.map((q) => [q.id, q.number])).toEqual([
+			['q2', 1],
+			['q5', 2]
+		]);
+		expect(sections![1].questions.map((q) => [q.id, q.number])).toEqual([
+			['q1', 3],
+			['q4', 4]
+		]);
+		expect(sections![2].questions.map((q) => [q.id, q.number])).toEqual([['q3', 5]]);
+		expect(sections![1].group).toEqual({
+			id: 'gA',
+			name: 'Geography',
+			description: 'Capitals and flags.',
+			pinDescription: true
+		});
+	});
+
+	it('skips groups without served questions and keeps served order inside a section', () => {
+		const sections = buildQuestionSections(
+			[
+				{ id: 'q1', groupId: 'gB' },
+				{ id: 'q2', groupId: 'gB' }
+			],
+			groups
+		);
+		expect(sections).toHaveLength(1);
+		expect(sections![0].group?.id).toBe('gB');
+		expect(sections![0].questions.map((q) => q.id)).toEqual(['q1', 'q2']);
+	});
+
+	it('omits the ungrouped section when every served question is grouped', () => {
+		const sections = buildQuestionSections([{ id: 'q1', groupId: 'gA' }], groups);
+		expect(sections).toHaveLength(1);
+		expect(sections![0].group?.id).toBe('gA');
 	});
 });

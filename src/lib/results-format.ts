@@ -4,6 +4,8 @@
  * client components without pulling in the database.
  */
 
+import { finalPercentage, finalScore, finalTotal, type WritingReviewInfo } from '$lib/writing-review';
+
 export interface AttemptSummary {
 	id: string;
 	quizId: string;
@@ -11,10 +13,14 @@ export interface AttemptSummary {
 	participantEmail: string;
 	intakeFormData: unknown;
 	answers: unknown;
+	/** Auto-graded score (writing answers excluded). */
 	score: number;
+	/** Number of served questions, writing answers included. */
 	totalQuestions: number;
 	timeTakenSeconds: number;
 	submittedAt: Date | string;
+	/** Manual-review state of the attempt's writing answers; null when it has none. */
+	writing?: WritingReviewInfo | null;
 }
 
 function escapeCsv(value: string | number): string {
@@ -25,9 +31,19 @@ function escapeCsv(value: string | number): string {
 	return str;
 }
 
+/** Review status label used in exports; 'n/a' when the attempt has no writing answers. */
+function reviewStatusLabel(writing: WritingReviewInfo | null): string {
+	if (!writing || writing.totalCount === 0) return 'n/a';
+	return writing.pendingCount > 0 ? 'pending' : 'graded';
+}
+
 /**
  * Convert an array of attempt summaries to a CSV string.
- * Columns: Participant, Email, Score, Total, Percentage, Time (s), Submitted At.
+ * Columns: Participant, Email, Score, Total, Percentage, Writing Score,
+ * Writing Max, Review, Time (s), Submitted At.
+ *
+ * `Score`/`Writing Score` are the auto-graded and manually graded points;
+ * the percentage uses both so exports reflect the final standing.
  */
 export function attemptsToCsv(attempts: AttemptSummary[]): string {
 	const headers = [
@@ -36,19 +52,25 @@ export function attemptsToCsv(attempts: AttemptSummary[]): string {
 		'Score',
 		'Total',
 		'Percentage',
+		'Writing Score',
+		'Writing Max',
+		'Review',
 		'Time (s)',
 		'Submitted At'
 	];
 
 	const rows = attempts.map((a) => {
-		const percentage =
-			a.totalQuestions > 0 ? Math.round((a.score / a.totalQuestions) * 1000) / 10 : 0;
+		const writing = a.writing ?? null;
+		const scores = { score: a.score, totalQuestions: a.totalQuestions, writing: writing ?? undefined };
 		return [
 			a.participantName,
 			a.participantEmail,
-			a.score,
-			a.totalQuestions,
-			percentage,
+			finalScore(scores),
+			finalTotal(scores),
+			finalPercentage(scores),
+			writing?.score ?? 0,
+			writing?.maxScore ?? 0,
+			reviewStatusLabel(writing),
 			a.timeTakenSeconds,
 			new Date(a.submittedAt).toISOString()
 		]
@@ -69,6 +91,7 @@ export function attemptsToJson(attempts: AttemptSummary[]): string {
 		answers: a.answers,
 		score: a.score,
 		totalQuestions: a.totalQuestions,
+		writing: a.writing ?? null,
 		timeTakenSeconds: a.timeTakenSeconds,
 		submittedAt: new Date(a.submittedAt).toISOString()
 	}));

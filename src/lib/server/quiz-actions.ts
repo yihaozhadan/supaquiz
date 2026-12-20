@@ -16,35 +16,41 @@ import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '$lib/const
 
 /**
  * Normalize the correctAnswer form field into the shape expected by the
- * grading logic: mcq_multi keeps the full array of option ids, while
- * mcq_single/true_false/fitb store a single string value.
+ * grading logic: mcq_multi and ordering keep the full array of option ids,
+ * mcq_single/true_false store a single string value, and writing questions
+ * have no correct answer (stored as an empty string).
  */
 function parseCorrectAnswer(type: unknown, raw: string): string | string[] {
-	if (type === 'mcq_multi') {
+	if (type === 'mcq_multi' || type === 'ordering') {
 		return JSON.parse(raw);
 	}
 	if (type === 'mcq_single') {
 		const parsed = JSON.parse(raw);
 		return Array.isArray(parsed) ? (parsed[0] ?? '') : parsed;
 	}
+	if (type === 'writing') {
+		return '';
+	}
 	return raw;
 }
 
-type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb';
+type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
 
 /**
  * Tolerate old data where `correct_answer` was double-encoded as a JSON string.
  * Returns the canonical shape: a string for single-value answers, an array for
- * mcq_multi, and a string for true_false/fitb.
+ * mcq_multi/ordering, and a string for true_false. Writing questions never
+ * have a correct answer and always normalize to an empty string.
  */
 export function normalizeCorrectAnswer(type: string, value: unknown): string | string[] {
-	if (value == null) return type === 'mcq_multi' ? [] : '';
+	if (type === 'writing') return '';
+	if (value == null) return type === 'mcq_multi' || type === 'ordering' ? [] : '';
 
 	let parsed = value;
 
 	// If the value is a string, it may be a JSON-encoded string/array/object.
-	// Only parse when it clearly looks like JSON; plain text answers (e.g. fitb
-	// or option ids) should be left as-is.
+	// Only parse when it clearly looks like JSON; plain text answers (e.g.
+	// option ids) should be left as-is.
 	if (typeof parsed === 'string') {
 		const trimmed = parsed.trim();
 		if (
@@ -60,14 +66,14 @@ export function normalizeCorrectAnswer(type: string, value: unknown): string | s
 		}
 	}
 
-	if (type === ('mcq_multi' as QuestionType)) {
+	if (type === ('mcq_multi' as QuestionType) || type === ('ordering' as QuestionType)) {
 		return Array.isArray(parsed) ? parsed.map(String) : [String(parsed)];
 	}
 	if (type === ('mcq_single' as QuestionType)) {
 		return Array.isArray(parsed) ? String(parsed[0] ?? '') : String(parsed);
 	}
 
-	// true_false and fitb are stored as strings.
+	// true_false is stored as a string.
 	return String(parsed);
 }
 
@@ -173,6 +179,13 @@ function parseGroupId(raw: unknown): string | null | undefined {
 	return value === '' ? null : value;
 }
 
+/** Trim a group description form field; blank becomes null so it stores as "no description". */
+function normalizeGroupDescription(raw: unknown): string | null {
+	if (typeof raw !== 'string') return null;
+	const trimmed = raw.trim();
+	return trimmed === '' ? null : trimmed;
+}
+
 /** Groups must belong to the same quiz as the question they are assigned to. */
 async function validateGroupAssignment(
 	quizId: string,
@@ -191,7 +204,9 @@ export async function createQuestionGroup(formData: FormData) {
 	const parsed = questionGroupCreateSchema.safeParse({
 		quizId: data.quizId,
 		name: typeof data.name === 'string' ? data.name.trim() : data.name,
-		pickCount: data.pickCount ? Number(data.pickCount) : null
+		pickCount: data.pickCount ? Number(data.pickCount) : null,
+		description: normalizeGroupDescription(data.description),
+		pinDescription: data.pinDescription === 'on'
 	});
 
 	if (!parsed.success) {
@@ -222,7 +237,9 @@ export async function updateQuestionGroup(formData: FormData) {
 	const parsed = questionGroupUpdateSchema.safeParse({
 		id: data.id,
 		name: typeof data.name === 'string' ? data.name.trim() : data.name,
-		pickCount: data.pickCount === '' || data.pickCount == null ? null : Number(data.pickCount)
+		pickCount: data.pickCount === '' || data.pickCount == null ? null : Number(data.pickCount),
+		description: normalizeGroupDescription(data.description),
+		pinDescription: data.pinDescription === 'on'
 	});
 
 	if (!parsed.success) {
@@ -231,7 +248,12 @@ export async function updateQuestionGroup(formData: FormData) {
 
 	const updated = await db
 		.update(questionGroup)
-		.set({ name: parsed.data.name, pickCount: parsed.data.pickCount })
+		.set({
+			name: parsed.data.name,
+			pickCount: parsed.data.pickCount,
+			description: parsed.data.description,
+			pinDescription: parsed.data.pinDescription
+		})
 		.where(eq(questionGroup.id, parsed.data.id))
 		.returning();
 
@@ -386,7 +408,14 @@ export async function deleteQuiz(id: string) {
 export async function duplicateQuiz(id: string) {
 	const originalQuiz = (await getQuizById(id)) as {
 		questions: any[];
-		groups: { id: string; name: string; pickCount: number | null; orderIndex: number }[];
+		groups: {
+			id: string;
+			name: string;
+			pickCount: number | null;
+			description: string | null;
+			pinDescription: boolean;
+			orderIndex: number;
+		}[];
 		[key: string]: any;
 	} | null;
 	if (!originalQuiz) {
@@ -426,6 +455,8 @@ export async function duplicateQuiz(id: string) {
 				quizId: newQuiz[0].id,
 				name: g.name,
 				pickCount: g.pickCount,
+				description: g.description ?? null,
+				pinDescription: g.pinDescription ?? false,
 				orderIndex: g.orderIndex
 			}))
 		);
@@ -444,6 +475,7 @@ export async function duplicateQuiz(id: string) {
 			correctAnswer: q.correctAnswer,
 			explanation: q.explanation,
 			codeSnippet: q.codeSnippet,
+			maxScore: q.maxScore ?? null,
 			orderIndex: q.orderIndex
 		}));
 
@@ -504,12 +536,15 @@ export async function createQuestion(formData: FormData) {
 				? data.mediaUrl.trim()
 				: undefined,
 		options: data.options ? JSON.parse(data.options as string) : undefined,
-		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined
+		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined,
+		maxScore: data.maxScore != null && data.maxScore !== '' ? Number(data.maxScore) : undefined
 	};
 
-	// Handle correctAnswer based on question type
+	// Handle correctAnswer based on question type; writing questions have none
 	if (data.correctAnswer) {
 		processedData.correctAnswer = parseCorrectAnswer(data.type, data.correctAnswer as string);
+	} else if (data.type === 'writing') {
+		processedData.correctAnswer = '';
 	}
 
 	const parsed = questionCreateSchema.safeParse(processedData);
@@ -578,12 +613,15 @@ export async function updateQuestion(formData: FormData) {
 				? data.mediaUrl.trim()
 				: undefined,
 		options: data.options ? JSON.parse(data.options as string) : undefined,
-		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined
+		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined,
+		maxScore: data.maxScore != null && data.maxScore !== '' ? Number(data.maxScore) : undefined
 	};
 
-	// Handle correctAnswer based on question type
+	// Handle correctAnswer based on question type; writing questions have none
 	if (data.correctAnswer) {
 		processedData.correctAnswer = parseCorrectAnswer(data.type, data.correctAnswer as string);
+	} else if (data.type === 'writing') {
+		processedData.correctAnswer = '';
 	}
 
 	const parsed = questionUpdateSchema.safeParse(processedData);

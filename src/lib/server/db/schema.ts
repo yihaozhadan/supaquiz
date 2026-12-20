@@ -1,4 +1,4 @@
-import { integer, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { integer, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 export const admin = sqliteTable('admin', {
 	id: text('id')
@@ -64,6 +64,10 @@ export const questionGroup = sqliteTable('question_group', {
 	name: text('name').notNull(),
 	/** Random questions sampled from this group per attempt. Null = serve all. */
 	pickCount: integer('pick_count'),
+	/** Optional description shown with the group's questions on the take page. */
+	description: text('description'),
+	/** Keep the description pinned at the top while scrolling the group's questions. */
+	pinDescription: integer('pin_description', { mode: 'boolean' }).notNull().default(false),
 	orderIndex: integer('order_index').notNull().default(0)
 });
 
@@ -77,7 +81,7 @@ export const question = sqliteTable('question', {
 	/** Null = ungrouped question, always served. */
 	groupId: text('group_id').references(() => questionGroup.id, { onDelete: 'set null' }),
 	type: text('type', {
-		enum: ['mcq_single', 'mcq_multi', 'true_false', 'fitb']
+		enum: ['mcq_single', 'mcq_multi', 'true_false', 'writing', 'ordering']
 	}).notNull(),
 	text: text('text').notNull(),
 	mediaUrl: text('media_url'),
@@ -85,8 +89,42 @@ export const question = sqliteTable('question', {
 	correctAnswer: text('correct_answer', { mode: 'json' }).notNull(),
 	explanation: text('explanation'),
 	codeSnippet: text('code_snippet'),
+	/** Maximum points a reviewer can assign to a response. Writing questions only. */
+	maxScore: integer('max_score'),
 	orderIndex: integer('order_index').notNull()
 });
+
+/**
+ * Manual grading state for writing (essay) answers, which cannot be
+ * auto-graded. One row per writing answer per attempt; a reviewer moves the
+ * row from `pending_review` to `graded` with a score and optional feedback.
+ */
+export const answerReview = sqliteTable(
+	'answer_review',
+	{
+		id: text('id')
+			.primaryKey()
+			.$defaultFn(() => crypto.randomUUID()),
+		attemptId: text('attempt_id')
+			.notNull()
+			.references(() => attempt.id, { onDelete: 'cascade' }),
+		questionId: text('question_id').notNull(),
+		status: text('status', { enum: ['pending_review', 'graded'] })
+			.notNull()
+			.default('pending_review'),
+		/** Manually assigned score (0..question.maxScore); null while pending. */
+		score: real('score'),
+		/** Optional reviewer feedback shown to the participant. */
+		feedback: text('feedback'),
+		gradedAt: integer('graded_at', { mode: 'timestamp' }),
+		createdAt: integer('created_at', { mode: 'timestamp' })
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(table) => [
+		uniqueIndex('answer_review_attempt_question_unique').on(table.attemptId, table.questionId)
+	]
+);
 
 export const attempt = sqliteTable('attempt', {
 	id: text('id')

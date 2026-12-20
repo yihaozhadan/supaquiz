@@ -3,9 +3,16 @@
 	import { Badge } from '$lib/components/ui/badge';
 	import { Separator } from '$lib/components/ui/separator';
 	import QuestionMedia from '$lib/components/QuestionMedia.svelte';
-	import { Check, X, Clock, User, Mail, Trophy } from 'lucide-svelte';
+	import { Check, X, Clock, Hourglass, User, Mail, Trophy } from 'lucide-svelte';
+	import {
+		finalPercentage,
+		finalScore,
+		finalTotal,
+		type WritingAnswerReview,
+		type WritingReviewInfo
+	} from '$lib/writing-review';
 
-	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb';
+	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
 
 	interface QuestionOption {
 		id?: string;
@@ -34,6 +41,10 @@
 		totalQuestions: number;
 		timeTakenSeconds: number;
 		submittedAt: Date | string;
+		/** Manual review state of the attempt's writing answers, if any. */
+		writing?: WritingReviewInfo | null;
+		/** Per-answer review state for the attempt's writing answers. */
+		reviews?: WritingAnswerReview[] | null;
 		questions: DetailQuestion[];
 	}
 
@@ -90,13 +101,14 @@
 
 	function formatAnswer(question: DetailQuestion, answer: unknown): string {
 		if (answer == null || answer === '') return '—';
-		if (question.type === 'mcq_multi') {
+		if (question.type === 'mcq_multi' || question.type === 'ordering') {
 			const ids = Array.isArray(answer) ? answer : [answer];
+			const separator = question.type === 'ordering' ? ' → ' : ', ';
 			return (
 				ids
 					.map((id) => optionText(question.options, id))
 					.filter(Boolean)
-					.join(', ') || '—'
+					.join(separator) || '—'
 			);
 		}
 		if (question.type === 'mcq_single') {
@@ -108,13 +120,14 @@
 	function formatCorrect(question: DetailQuestion): string {
 		const correct = question.correctAnswer;
 		if (correct == null) return '—';
-		if (question.type === 'mcq_multi') {
+		if (question.type === 'mcq_multi' || question.type === 'ordering') {
 			const ids = Array.isArray(correct) ? correct : [correct];
+			const separator = question.type === 'ordering' ? ' → ' : ', ';
 			return (
 				ids
 					.map((id) => optionText(question.options, id))
 					.filter(Boolean)
-					.join(', ') || '—'
+					.join(separator) || '—'
 			);
 		}
 		if (question.type === 'mcq_single') {
@@ -127,14 +140,18 @@
 	function isAnswerCorrect(question: DetailQuestion, answer: unknown): boolean {
 		const correct = question.correctAnswer;
 		if (answer == null) return false;
-		if (question.type === 'fitb') {
-			return String(answer).trim().toLowerCase() === String(correct).trim().toLowerCase();
-		}
+		// Writing answers are never auto-graded; their badge reflects review state.
+		if (question.type === 'writing') return false;
 		if (question.type === 'true_false') {
 			return String(answer).toLowerCase() === String(correct).toLowerCase();
 		}
 		if (question.type === 'mcq_single') {
 			return String(answer) === String(correct);
+		}
+		if (question.type === 'ordering') {
+			const a = Array.isArray(answer) ? answer.map(String) : [];
+			const c = Array.isArray(correct) ? correct.map(String) : [];
+			return a.length === c.length && a.every((v, i) => v === c[i]);
 		}
 		if (question.type === 'mcq_multi') {
 			const a = Array.isArray(answer) ? [...answer].map(String).sort() : [String(answer)];
@@ -169,10 +186,18 @@
 		[...(attempt?.questions ?? [])].sort((a, b) => a.orderIndex - b.orderIndex)
 	);
 	let percentage = $derived(
-		attempt && attempt.totalQuestions > 0
-			? Math.round((attempt.score / attempt.totalQuestions) * 100)
+		attempt
+			? finalPercentage({
+					score: attempt.score,
+					totalQuestions: attempt.totalQuestions,
+					writing: attempt.writing ?? undefined
+				})
 			: 0
 	);
+
+	function reviewFor(questionId: string): WritingAnswerReview | null {
+		return attempt?.reviews?.find((r) => r.questionId === questionId) ?? null;
+	}
 </script>
 
 <Sheet.Root bind:open>
@@ -192,7 +217,7 @@
 						<Trophy class="mx-auto size-4 text-muted-foreground" />
 						<p class="mt-1 text-xs text-muted-foreground">Score</p>
 						<p class="text-lg font-bold text-foreground">
-							{attempt.score}/{attempt.totalQuestions}
+							{finalScore(attempt)}/{finalTotal(attempt)}
 						</p>
 					</div>
 					<div class="rounded-lg border border-border bg-muted/40 p-3 text-center">
@@ -247,13 +272,24 @@
 							{#each sortedQuestions as q, i (q.id)}
 								{@const answer = answersMap[q.id]}
 								{@const correct = isAnswerCorrect(q, answer)}
+								{@const review = q.type === 'writing' ? reviewFor(q.id) : null}
 								<li class="rounded-lg border border-border p-3">
 									<div class="flex items-start justify-between gap-2">
 										<p class="text-sm font-medium text-foreground">
 											<span class="text-muted-foreground">{i + 1}.</span>
 											{q.text}
 										</p>
-										{#if revealAnswers}
+										{#if review}
+											{#if review.status === 'graded'}
+												<Badge variant="default" class="shrink-0">
+													<Check class="mr-1 size-3" />{review.score} / {review.maxScore}
+												</Badge>
+											{:else}
+												<Badge variant="outline" class="shrink-0">
+													<Hourglass class="mr-1 size-3" />Pending review
+												</Badge>
+											{/if}
+										{:else if revealAnswers}
 											<Badge variant={correct ? 'default' : 'destructive'} class="shrink-0">
 												{#if correct}
 													<Check class="mr-1 size-3" />Correct
@@ -273,7 +309,13 @@
 											<span class="shrink-0 text-muted-foreground">Answer:</span>
 											<span class="text-foreground">{formatAnswer(q, answer)}</span>
 										</div>
-										{#if revealAnswers}
+										{#if review?.feedback}
+											<div class="flex gap-2">
+												<span class="shrink-0 text-muted-foreground">Feedback:</span>
+												<span class="text-foreground">{review.feedback}</span>
+											</div>
+										{/if}
+										{#if q.type !== 'writing' && revealAnswers}
 											<div class="flex gap-2">
 												<span class="shrink-0 text-muted-foreground">Correct:</span>
 												<span class="font-medium text-foreground">

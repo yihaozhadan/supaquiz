@@ -3,7 +3,7 @@
  * Kept free of DB/IO concerns so it can be unit tested in isolation.
  */
 
-export type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'fitb';
+export type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
 
 export interface GradableQuestion {
 	id: string;
@@ -11,9 +11,9 @@ export interface GradableQuestion {
 	correctAnswer: string | string[];
 }
 
-/** Normalize a free-text answer for case-insensitive, whitespace-trimmed comparison. */
-function normalizeText(value: string): string {
-	return value.trim().toLowerCase();
+/** True when a question type cannot be auto-graded and needs manual review. */
+export function isWritingType(type: QuestionType): boolean {
+	return type === 'writing';
 }
 
 /**
@@ -21,7 +21,11 @@ function normalizeText(value: string): string {
  * - mcq_single / true_false: correctAnswer is a single option id/value (string).
  * - mcq_multi: correctAnswer is an array of option ids/values; the given answer
  *   must match the same set exactly.
- * - fitb: correctAnswer is a string compared case-insensitively after trimming.
+ * - ordering: correctAnswer is an array of option ids in the correct sequence;
+ *   the given answer must match that sequence exactly (all-or-nothing).
+ * - writing: free-text answers are never auto-graded — callers must exclude
+ *   writing questions and route them to manual review instead. If one reaches
+ *   this function it is reported as incorrect.
  */
 export function gradeAnswer(question: GradableQuestion, answer: unknown): boolean {
 	switch (question.type) {
@@ -38,10 +42,10 @@ export function gradeAnswer(question: GradableQuestion, answer: unknown): boolea
 			const answerSet = new Set(answer);
 			return correct.every((c) => answerSet.has(c));
 		}
-		case 'fitb': {
-			if (typeof answer !== 'string') return false;
+		case 'ordering': {
+			if (!Array.isArray(answer) || !Array.isArray(question.correctAnswer)) return false;
 			const correct = question.correctAnswer;
-			return typeof correct === 'string' && normalizeText(answer) === normalizeText(correct);
+			return answer.length === correct.length && correct.every((c, index) => answer[index] === c);
 		}
 		default:
 			return false;
@@ -57,6 +61,8 @@ export interface GradingResult {
 /**
  * Grade a full set of answers against a quiz's questions.
  * `answers` is keyed by question id; missing answers are graded as incorrect.
+ * Writing questions cannot be auto-graded — callers must filter them out with
+ * {@link isWritingType} and route those answers to manual review instead.
  */
 export function gradeQuiz(
 	questions: GradableQuestion[],

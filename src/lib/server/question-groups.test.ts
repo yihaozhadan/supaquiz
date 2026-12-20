@@ -7,7 +7,8 @@ import {
 	createQuestion,
 	deleteQuestionGroup,
 	listQuestionGroups,
-	reorderQuestions
+	reorderQuestions,
+	updateQuestionGroup
 } from './quiz-actions';
 import { MAX_QUESTION_GROUPS_PER_QUIZ } from '$lib/constants';
 import { resolveSessionQuestions } from './session-questions';
@@ -47,6 +48,8 @@ beforeAll(() => {
 			quiz_id text NOT NULL REFERENCES quiz(id) ON DELETE cascade,
 			name text NOT NULL,
 			pick_count integer,
+			description text,
+			pin_description integer DEFAULT false NOT NULL,
 			order_index integer DEFAULT 0 NOT NULL
 		);
 		CREATE TABLE question (
@@ -60,6 +63,7 @@ beforeAll(() => {
 			correct_answer text NOT NULL,
 			explanation text,
 			code_snippet text,
+			max_score integer,
 			order_index integer NOT NULL
 		);
 	`);
@@ -93,9 +97,41 @@ describe('question groups', () => {
 		const groups = await listQuestionGroups(q.id);
 		expect(groups).toHaveLength(1);
 		expect(groups[0]).toMatchObject({ name: 'Geography', pickCount: 2, quizId: q.id });
+		// Description and pinning default to unset when the form omits them.
+		expect(groups[0]).toMatchObject({ description: null, pinDescription: false });
 
 		await deleteQuestionGroup(groups[0].id);
 		expect(await listQuestionGroups(q.id)).toHaveLength(0);
+	});
+
+	it('stores and updates a group description with the pin option', async () => {
+		const q = await seedQuiz();
+
+		const fd = new FormData();
+		fd.append('quizId', q.id);
+		fd.append('name', 'Reading');
+		fd.append('description', '  Read each passage, then answer its questions.  ');
+		fd.append('pinDescription', 'on');
+		const created = await createQuestionGroup(fd);
+
+		expect(created.success).toBe(true);
+		const groups = await listQuestionGroups(q.id);
+		expect(groups[0]).toMatchObject({
+			name: 'Reading',
+			description: 'Read each passage, then answer its questions.',
+			pinDescription: true
+		});
+
+		// Update clears the description and unpins the group.
+		const updateFd = new FormData();
+		updateFd.append('id', groups[0].id);
+		updateFd.append('name', 'Reading');
+		updateFd.append('description', '   ');
+		const updated = await updateQuestionGroup(updateFd);
+
+		expect(updated.success).toBe(true);
+		const [after] = await listQuestionGroups(q.id);
+		expect(after).toMatchObject({ description: null, pinDescription: false });
 	});
 
 	it('assigns a question to a group and rejects foreign groups', async () => {
@@ -115,22 +151,25 @@ describe('question groups', () => {
 			questionFormData({
 				quizId: q1.id,
 				groupId: g1[0].id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'Grouped question',
-				correctAnswer: 'a',
+				maxScore: '8',
 				orderIndex: '0'
 			})
 		);
 		expect(ok.success).toBe(true);
-		if (ok.success) expect(ok.question?.groupId).toBe(g1[0].id);
+		if (ok.success) {
+			expect(ok.question?.groupId).toBe(g1[0].id);
+			expect(ok.question?.maxScore).toBe(8);
+			expect(ok.question?.correctAnswer).toBe('');
+		}
 
 		const foreign = await createQuestion(
 			questionFormData({
 				quizId: q1.id,
 				groupId: g2[0].id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'Foreign group',
-				correctAnswer: 'a',
 				orderIndex: '1'
 			})
 		);
@@ -148,9 +187,9 @@ describe('question groups', () => {
 			.values({
 				quizId: q.id,
 				groupId: g.id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'Q',
-				correctAnswer: 'a',
+				correctAnswer: '',
 				orderIndex: 0
 			})
 			.returning();
@@ -191,14 +230,14 @@ describe('question groups', () => {
 		const [q1, q2, q3] = await db
 			.insert(question)
 			.values([
-				{ quizId: q.id, type: 'fitb', text: 'a', correctAnswer: 'a', orderIndex: 0 },
-				{ quizId: q.id, type: 'fitb', text: 'b', correctAnswer: 'a', orderIndex: 1 },
+				{ quizId: q.id, type: 'writing', text: 'a', correctAnswer: '', orderIndex: 0 },
+				{ quizId: q.id, type: 'writing', text: 'b', correctAnswer: '', orderIndex: 1 },
 				{
 					quizId: q.id,
 					groupId: g1.id,
-					type: 'fitb',
+					type: 'writing',
 					text: 'c',
-					correctAnswer: 'a',
+					correctAnswer: '',
 					orderIndex: 2
 				}
 			])
@@ -242,22 +281,22 @@ describe('question groups', () => {
 			.returning();
 
 		await db.insert(question).values([
-			{ quizId: q.id, type: 'fitb', text: 'u1', correctAnswer: 'a', orderIndex: 0 },
-			{ quizId: q.id, type: 'fitb', text: 'u2', correctAnswer: 'a', orderIndex: 1 },
+			{ quizId: q.id, type: 'writing', text: 'u1', correctAnswer: '', orderIndex: 0 },
+			{ quizId: q.id, type: 'writing', text: 'u2', correctAnswer: '', orderIndex: 1 },
 			{
 				quizId: q.id,
 				groupId: g.id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'g1',
-				correctAnswer: 'a',
+				correctAnswer: '',
 				orderIndex: 2
 			},
 			{
 				quizId: q.id,
 				groupId: g.id,
-				type: 'fitb',
+				type: 'writing',
 				text: 'g2',
-				correctAnswer: 'a',
+				correctAnswer: '',
 				orderIndex: 3
 			}
 		]);

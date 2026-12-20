@@ -181,10 +181,12 @@
 								></pre>
 						{/if}
 
-						{#if question.type === 'fitb'}
+						{#if question.type === 'writing'}
 							<div class="space-y-2">
-								<Label>Correct answer</Label>
-								<Input value={question.correctAnswer as string} disabled />
+								<Label>Answer</Label>
+								<p class="rounded-md border p-3 text-sm text-muted-foreground">
+									Writing answers are graded manually, so no correct answer is published.
+								</p>
 							</div>
 						{:else if question.type === 'true_false'}
 							<div class="space-y-2">
@@ -206,6 +208,25 @@
 										<span>{option.text}</span>
 									</label>
 								{/each}
+							</div>
+						{:else if question.type === 'ordering' && question.options}
+							<div class="space-y-2">
+								<Label>Correct order</Label>
+								<ol class="space-y-2">
+									{#each Array.isArray(question.correctAnswer) ? question.correctAnswer : [] as optionId, index (optionId)}
+										{@const option = question.options?.find((o) => o.id === optionId)}
+										<li
+											class="flex items-center gap-3 rounded-md border border-green-500 bg-green-500/10 p-3"
+										>
+											<span
+												class="flex size-6 shrink-0 items-center justify-center rounded-full bg-green-500/15 text-xs font-semibold text-green-700 dark:text-green-300"
+											>
+												{index + 1}
+											</span>
+											<span>{option?.text ?? optionId}</span>
+										</li>
+									{/each}
+								</ol>
 							</div>
 						{:else if question.options}
 							<div class="space-y-2">

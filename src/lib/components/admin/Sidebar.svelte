@@ -5,16 +5,22 @@
 		ListChecks,
 		FolderOpen,
 		Settings,
+		ClipboardCheck,
 		ChevronLeft,
 		ChevronRight,
 		X
 	} from 'lucide-svelte';
 
-	let { collapsed = $bindable(false), mobileOpen = $bindable(false) } = $props();
+	let {
+		collapsed = $bindable(false),
+		mobileOpen = $bindable(false),
+		pendingGrading = 0
+	} = $props();
 
 	const navItems = [
 		{ href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
 		{ href: '/admin/quizzes', label: 'Quizzes', icon: ListChecks, exact: false },
+		{ href: '/admin/grading', label: 'Grading', icon: ClipboardCheck, exact: false },
 		{ href: '/admin/files', label: 'Files', icon: FolderOpen, exact: false },
 		{ href: '/admin/settings', label: 'Settings', icon: Settings, exact: false }
 	];
@@ -126,9 +132,24 @@
 						title={collapsed ? item.label : undefined}
 						aria-current={isActive(item.href, item.exact) ? 'page' : undefined}
 					>
-						<item.icon class="h-4 w-4 shrink-0" />
+						<span class="relative shrink-0">
+							<item.icon class="h-4 w-4" />
+							{#if collapsed && item.href === '/admin/grading' && pendingGrading > 0}
+								<span
+									class="absolute -top-1 -right-1 size-2 rounded-full bg-primary"
+									aria-hidden="true"></span>
+							{/if}
+						</span>
 						{#if !collapsed}
 							<span class="truncate">{item.label}</span>
+							{#if item.href === '/admin/grading' && pendingGrading > 0}
+								<span
+									class="ml-auto rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground"
+									aria-label="{pendingGrading} answers pending grading"
+								>
+									{pendingGrading}
+								</span>
+							{/if}
 						{/if}
 					</a>
 				</li>
