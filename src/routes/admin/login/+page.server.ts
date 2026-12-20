@@ -1,7 +1,7 @@
 import { redirect, fail } from '@sveltejs/kit';
-import { verifySession, createSession } from '$lib/server/auth';
-import { db } from '$lib/server/db';
-import { admin } from '$lib/server/db/schema';
+import { verifySession, createSession } from '#lib/server/auth.ts';
+import { db } from '#lib/server/db.ts';
+import { admin } from '#lib/server/db/schema.ts';
 import { eq } from 'drizzle-orm';
 import argon2 from 'argon2';
 import type { Actions, PageServerLoad } from './$types';

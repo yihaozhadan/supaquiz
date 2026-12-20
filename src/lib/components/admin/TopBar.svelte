@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Menu } from 'lucide-svelte';
-	import * as Avatar from '$lib/components/ui/avatar';
+	import { Menu } from '@lucide/svelte';
+	import * as Avatar from '#lib/components/ui/avatar/index.ts';
 	import {
 		Breadcrumb,
 		BreadcrumbItem,
@@ -9,7 +9,7 @@
 		BreadcrumbList,
 		BreadcrumbPage,
 		BreadcrumbSeparator
-	} from '$lib/components/ui/breadcrumb';
+	} from '#lib/components/ui/breadcrumb/index.ts';
 
 	let { onToggleMobile }: { onToggleMobile: () => void } = $props();
 
@@ -51,7 +51,7 @@
 
 	<Breadcrumb>
 		<BreadcrumbList>
-			{#each breadcrumbs as crumb, i}
+			{#each breadcrumbs as crumb, i (i)}
 				<BreadcrumbItem>
 					{#if i < breadcrumbs.length - 1}
 						<BreadcrumbLink href={crumb.href}>{crumb.label}</BreadcrumbLink>

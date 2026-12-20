@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
-import { db } from '$lib/server/db';
-import { question, questionGroup, quiz } from '$lib/server/db/schema';
+import { db } from '#lib/server/db.ts';
+import { question, questionGroup, quiz } from '#lib/server/db/schema.ts';
 import { asc, eq } from 'drizzle-orm';
 import {
 	checkQuizAvailability,
@@ -8,17 +8,17 @@ import {
 	resolveParticipantKey,
 	verifyQuizPassword,
 	type IntakeFormField
-} from '$lib/server/quiz-attempts';
-import { normalizeQuestion } from '$lib/server/quiz-actions';
+} from '#lib/server/quiz-attempts.ts';
+import { normalizeQuestion } from '#lib/server/quiz-actions.ts';
 import {
 	createQuizSession,
 	getOrCreateParticipantId,
 	isPasswordVerified,
 	markPasswordVerified
-} from '$lib/server/quiz-session';
-import { verifySession } from '$lib/server/auth';
-import { selectQuestionOrder } from '$lib/question-selection';
-import { saveSessionQuestions } from '$lib/server/session-questions';
+} from '#lib/server/quiz-session.ts';
+import { verifySession } from '#lib/server/auth.ts';
+import { selectQuestionOrder } from '#lib/question-selection.ts';
+import { saveSessionQuestions } from '#lib/server/session-questions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 function safeParse<T>(value: unknown): T | null {

@@ -1,12 +1,13 @@
 <script lang="ts">
-	import { ArrowRight, Search as SearchIcon } from 'lucide-svelte';
-	import HeroSection from '$lib/components/public/HeroSection.svelte';
-	import FeatureHighlights from '$lib/components/public/FeatureHighlights.svelte';
-	import QuizCard from '$lib/components/public/QuizCard.svelte';
-	import SearchBar from '$lib/components/public/SearchBar.svelte';
-	import EmptyState from '$lib/components/public/EmptyState.svelte';
-	import { Skeleton } from '$lib/components/ui/skeleton';
-	import { buttonVariants } from '$lib/components/ui/button';
+	import { ArrowRight, Search as SearchIcon } from '@lucide/svelte';
+	import { resolve } from '$app/paths';
+	import HeroSection from '#lib/components/public/HeroSection.svelte';
+	import FeatureHighlights from '#lib/components/public/FeatureHighlights.svelte';
+	import QuizCard from '#lib/components/public/QuizCard.svelte';
+	import SearchBar from '#lib/components/public/SearchBar.svelte';
+	import EmptyState from '#lib/components/public/EmptyState.svelte';
+	import { Skeleton } from '#lib/components/ui/skeleton/index.ts';
+	import { buttonVariants } from '#lib/components/ui/button/index.ts';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -50,7 +51,7 @@
 			<p class="mt-2 text-muted-foreground">Jump into a quiz that's open right now.</p>
 		</div>
 		<a
-			href="/quizzes"
+			href={resolve('/(public)/quizzes')}
 			class="hidden items-center text-sm font-medium text-primary hover:underline sm:inline-flex"
 		>
 			View all quizzes
@@ -65,7 +66,7 @@
 	<div class="mt-8">
 		{#if loading}
 			<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-				{#each Array(3) as _}
+				{#each Array(3) as _, i (i)}
 					<div class="space-y-3 rounded-lg border p-6">
 						<Skeleton class="h-5 w-3/4" />
 						<Skeleton class="h-4 w-full" />
@@ -86,7 +87,7 @@
 				title="No quizzes found"
 				description="Try a different search term, or browse the full directory."
 				actionLabel="Browse All Quizzes"
-				actionHref="/quizzes"
+				actionHref={resolve('/(public)/quizzes')}
 			/>
 		{:else}
 			<div class="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -98,7 +99,10 @@
 	</div>
 
 	<div class="mt-8 text-center sm:hidden">
-		<a href="/quizzes" class={buttonVariants({ variant: 'outline', class: 'min-h-11 w-full' })}>
+		<a
+			href={resolve('/(public)/quizzes')}
+			class={buttonVariants({ variant: 'outline', class: 'min-h-11 w-full' })}
+		>
 			View all quizzes
 			<ArrowRight class="ml-2 h-4 w-4" />
 		</a>

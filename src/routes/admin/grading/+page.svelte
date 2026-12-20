@@ -1,16 +1,17 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import EmptyState from '$lib/components/admin/EmptyState.svelte';
-	import { toasts } from '$lib/components/admin/toast';
-	import { Card, CardContent } from '$lib/components/ui/card';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Label } from '$lib/components/ui/label';
-	import { CheckCircle2, ChevronDown, ChevronRight, Hourglass } from 'lucide-svelte';
+	import { refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import EmptyState from '#lib/components/admin/EmptyState.svelte';
+	import { toasts } from '#lib/components/admin/toast.ts';
+	import { Card, CardContent } from '#lib/components/ui/card/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import { CheckCircle2, ChevronDown, ChevronRight, Hourglass } from '@lucide/svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 
 	let { data, form } = $props();
@@ -65,7 +66,7 @@
 <div class="mb-6 flex items-center gap-2">
 	{#each filters as filter (filter.value)}
 		<a
-			href="/admin/grading?filter={filter.value}"
+			href={resolve(`/admin/grading?filter=${filter.value}`)}
 			class="rounded-md border px-3 py-1.5 text-sm font-medium transition-colors {data.filter ===
 			filter.value
 				? 'border-primary bg-primary text-primary-foreground'
@@ -147,7 +148,7 @@
 								return async ({ result, update }) => {
 									if (result.type === 'success') {
 										await update();
-										await invalidateAll();
+										await refreshAll();
 									} else {
 										submittingId = null;
 									}

@@ -2,31 +2,31 @@
 	import { flushSync } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
+	import { refreshAll } from '$app/navigation';
 	import { beforeNavigate } from '$app/navigation';
 	import { page } from '$app/state';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Switch } from '$lib/components/ui/switch';
-	import * as Select from '$lib/components/ui/select';
-	import * as Tabs from '$lib/components/ui/tabs';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Tabs from '#lib/components/ui/tabs/index.ts';
 	import {
 		Card,
 		CardHeader,
 		CardTitle,
 		CardContent,
 		CardDescription
-	} from '$lib/components/ui/card';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Separator } from '$lib/components/ui/separator';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import EmptyState from '$lib/components/admin/EmptyState.svelte';
-	import QuestionEditorSheet from '$lib/components/admin/QuestionEditorSheet.svelte';
-	import { toasts } from '$lib/components/admin/toast';
-	import { getEffectiveStatus, validateSchedule, QUIZ_STATUS_LABELS } from '$lib/quiz-status';
-	import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '$lib/constants';
+	} from '#lib/components/ui/card/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Separator } from '#lib/components/ui/separator/index.ts';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import EmptyState from '#lib/components/admin/EmptyState.svelte';
+	import QuestionEditorSheet from '#lib/components/admin/QuestionEditorSheet.svelte';
+	import { toasts } from '#lib/components/admin/toast.ts';
+	import { getEffectiveStatus, validateSchedule, QUIZ_STATUS_LABELS } from '#lib/quiz-status.ts';
+	import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '#lib/constants.ts';
 	import {
 		ArrowLeft,
 		Plus,
@@ -47,7 +47,7 @@
 		Folder,
 		FolderOpen,
 		Pin
-	} from 'lucide-svelte';
+	} from '@lucide/svelte';
 
 	let { data, form } = $props();
 
@@ -259,7 +259,7 @@
 			if (!res.ok || result?.type === 'failure') {
 				toasts.error(result?.data?.error ?? 'Failed to save question order');
 			}
-			await invalidateAll();
+			await refreshAll();
 		} catch {
 			toasts.error('Failed to save question order');
 		}
@@ -326,11 +326,13 @@
 	let title = $state(quiz.title);
 	let description = $state(quiz.description);
 	let password = $state(quiz.password || '');
+
 	let timeLimitMinutes = $state(
 		quiz.timeLimitSeconds != null
 			? String(Math.round((quiz.timeLimitSeconds / 60) * 100) / 100)
 			: ''
 	);
+
 	const timeLimitSecondsValue = $derived(
 		timeLimitMinutes !== '' && Number.isFinite(Number(timeLimitMinutes))
 			? String(Math.round(Number(timeLimitMinutes) * 60))
@@ -559,7 +561,9 @@
 		return () => window.removeEventListener('beforeunload', handler);
 	});
 
-	beforeNavigate(({ cancel }) => {
+	beforeNavigate(({ cancel, shallow, type }) => {
+		if (shallow && type === 'goto') return;
+
 		if (hasUnsavedChanges) {
 			if (!confirm('You have unsaved changes. Leave anyway?')) {
 				cancel();
@@ -676,9 +680,9 @@
 					</div>
 
 					<div class="space-y-2">
-						<label for="password" class="text-sm font-medium text-foreground"
-							>Password (optional)</label
-						>
+						<label for="password" class="text-sm font-medium text-foreground">
+							Password (optional)
+						</label>
 						<Input
 							type="text"
 							name="password"
@@ -821,9 +825,10 @@
 									</span>
 								</div>
 								<div class="ml-auto flex items-center gap-1">
-									<Button type="submit" form="update-group-{group.id}" variant="ghost" size="sm"
-										>Save</Button
-									>
+									<Button type="submit" form="update-group-{group.id}" variant="ghost" size="sm">
+										Save
+									</Button>
+
 									<Button
 										type="submit"
 										form="update-group-{group.id}"
@@ -950,9 +955,9 @@
 			<Card>
 				<CardHeader>
 					<CardTitle>Intake Form</CardTitle>
-					<CardDescription
-						>Fields to collect from participants before starting the quiz.</CardDescription
-					>
+					<CardDescription>
+						Fields to collect from participants before starting the quiz.
+					</CardDescription>
 				</CardHeader>
 				<CardContent>
 					{#if intakeFields.length === 0}
@@ -1065,9 +1070,9 @@
 				<CardContent class="space-y-5">
 					<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 						<div class="space-y-2">
-							<label for="timeLimitMinutes" class="text-sm font-medium text-foreground"
-								>Time Limit (minutes)</label
-							>
+							<label for="timeLimitMinutes" class="text-sm font-medium text-foreground">
+								Time Limit (minutes)
+							</label>
 							<Input
 								type="number"
 								name="timeLimitMinutes"
@@ -1081,9 +1086,9 @@
 							<input type="hidden" name="timeLimitSeconds" value={timeLimitSecondsValue} />
 						</div>
 						<div class="space-y-2">
-							<label for="maxAttempts" class="text-sm font-medium text-foreground"
-								>Max Attempts</label
-							>
+							<label for="maxAttempts" class="text-sm font-medium text-foreground">
+								Max Attempts
+							</label>
 							<Input
 								type="number"
 								name="maxAttempts"
@@ -1100,9 +1105,9 @@
 							{/if}
 						</div>
 						<div class="space-y-2">
-							<label for="maxParticipants" class="text-sm font-medium text-foreground"
-								>Max Participants</label
-							>
+							<label for="maxParticipants" class="text-sm font-medium text-foreground">
+								Max Participants
+							</label>
 							<Input
 								type="number"
 								name="maxParticipants"
@@ -1114,9 +1119,9 @@
 							/>
 						</div>
 						<div class="space-y-2">
-							<label for="questionsPerAttempt" class="text-sm font-medium text-foreground"
-								>Questions per Attempt</label
-							>
+							<label for="questionsPerAttempt" class="text-sm font-medium text-foreground">
+								Questions per Attempt
+							</label>
 							<Input
 								type="number"
 								name="questionsPerAttempt"
@@ -1133,9 +1138,9 @@
 							</p>
 						</div>
 						<div class="space-y-2">
-							<label for="revealAnswersAfter" class="text-sm font-medium text-foreground"
-								>Reveal Answers</label
-							>
+							<label for="revealAnswersAfter" class="text-sm font-medium text-foreground">
+								Reveal Answers
+							</label>
 							<Select.Root type="single" bind:value={revealAnswersAfter}>
 								<Select.Trigger class="w-full">
 									{revealAnswersAfter === 'immediate' ? 'Immediate' : 'Never'}
@@ -1148,9 +1153,9 @@
 							<input type="hidden" name="revealAnswersAfter" value={revealAnswersAfter} />
 						</div>
 						<div class="space-y-2">
-							<label for="questionDisplayMode" class="text-sm font-medium text-foreground"
-								>Question Display</label
-							>
+							<label for="questionDisplayMode" class="text-sm font-medium text-foreground">
+								Question Display
+							</label>
 							<Select.Root type="single" bind:value={questionDisplayMode}>
 								<Select.Trigger class="w-full">
 									{questionDisplayMode === 'all_on_one_page' ? 'All on one page' : 'One at a time'}
@@ -1169,9 +1174,9 @@
 					<div class="space-y-2">
 						<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 							<div class="space-y-2">
-								<label for="activateAt" class="text-sm font-medium text-foreground"
-									>Activation Date (optional)</label
-								>
+								<label for="activateAt" class="text-sm font-medium text-foreground">
+									Activation Date (optional)
+								</label>
 								<Input
 									type="datetime-local"
 									name="activateAt"
@@ -1185,9 +1190,9 @@
 								</p>
 							</div>
 							<div class="space-y-2">
-								<label for="expireAt" class="text-sm font-medium text-foreground"
-									>Expiration Date (optional)</label
-								>
+								<label for="expireAt" class="text-sm font-medium text-foreground">
+									Expiration Date (optional)
+								</label>
 								<Input
 									type="datetime-local"
 									name="expireAt"

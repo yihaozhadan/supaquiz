@@ -4,7 +4,12 @@
  * client components without pulling in the database.
  */
 
-import { finalPercentage, finalScore, finalTotal, type WritingReviewInfo } from '$lib/writing-review';
+import {
+	finalPercentage,
+	finalScore,
+	finalTotal,
+	type WritingReviewInfo
+} from '#lib/writing-review.ts';
 
 export interface AttemptSummary {
 	id: string;
@@ -61,7 +66,11 @@ export function attemptsToCsv(attempts: AttemptSummary[]): string {
 
 	const rows = attempts.map((a) => {
 		const writing = a.writing ?? null;
-		const scores = { score: a.score, totalQuestions: a.totalQuestions, writing: writing ?? undefined };
+		const scores = {
+			score: a.score,
+			totalQuestions: a.totalQuestions,
+			writing: writing ?? undefined
+		};
 		return [
 			a.participantName,
 			a.participantEmail,

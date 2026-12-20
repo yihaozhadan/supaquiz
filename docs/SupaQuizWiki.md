@@ -89,15 +89,15 @@ The project is implemented as a SvelteKit application using TypeScript, with a S
 
 ## Technology Stack
 
-| Layer | Technology |
-|-------|-----------|
-| Framework | SvelteKit |
-| Language | TypeScript |
-| Styling | TailwindCSS 4 |
-| Database | SQLite (WAL mode) |
-| ORM | Drizzle ORM |
-| Runtime | Bun |
-| Testing | Playwright + Vitest |
+| Layer     | Technology          |
+| --------- | ------------------- |
+| Framework | SvelteKit           |
+| Language  | TypeScript          |
+| Styling   | TailwindCSS 4       |
+| Database  | SQLite (WAL mode)   |
+| ORM       | Drizzle ORM         |
+| Runtime   | Bun                 |
+| Testing   | Playwright + Vitest |
 
 ## Getting Started
 

@@ -14,7 +14,7 @@ participant answers 100 randomly selected questions — a different set each tim
 
 1. Open a quiz in the admin dashboard — either **Create New Quiz** or **Edit Quiz**.
 2. Go to the **Settings** tab.
-3. Find **Questions per Attempt** (next to *Max Participants*).
+3. Find **Questions per Attempt** (next to _Max Participants_).
 4. Enter the number of questions each attempt should serve, e.g. `100`.
    - **Leave it empty** to serve every question in the pool (default).
    - A value equal to or larger than the pool size behaves the same as empty —
@@ -42,8 +42,8 @@ The question pool can hold up to **500 questions** per quiz.
 | **Shuffle Questions on**    | The sampled questions additionally appear in random order.                                      |
 | **Max Attempts**            | Each retake draws a new subset, so retakers see different questions.                            |
 | **Preview mode**            | Admin previews use the same random selection, so owners see what participants will get.         |
-| **Import / Export**         | The setting is included in exported quiz JSON and restored on import.                            |
-| **Duplicate Quiz**          | Copies the subset setting along with all questions.                                              |
+| **Import / Export**         | The setting is included in exported quiz JSON and restored on import.                           |
+| **Duplicate Quiz**          | Copies the subset setting along with all questions.                                             |
 | **Questions deleted later** | If the pool shrinks below the configured value, attempts simply serve the whole remaining pool. |
 
 ## Notes

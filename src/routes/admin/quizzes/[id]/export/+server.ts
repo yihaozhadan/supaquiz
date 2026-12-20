@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
-import { verifySession } from '$lib/server/auth';
-import { exportQuiz } from '$lib/server/import-export';
+import { verifySession } from '#lib/server/auth.ts';
+import { exportQuiz } from '#lib/server/import-export.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = async ({ params, cookies }) => {

@@ -1,6 +1,10 @@
 import { defineConfig } from '@playwright/test';
 
 export default defineConfig({
+	// The suite shares one SQLite database and the app enforces a global
+	// 5-active-quizzes cap; parallel workers race on that cap and leak active
+	// quizzes when a test fails mid-flow. Serial workers keep runs deterministic.
+	workers: 1,
 	webServer: {
 		command: 'npm run build && ./scripts/preview-e2e.sh',
 		port: 4173,

@@ -1,12 +1,12 @@
 <script lang="ts">
-	import { FileQuestion } from 'lucide-svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { FileQuestion } from '@lucide/svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import type { Snippet } from 'svelte';
 
 	let {
 		title = 'No items found',
 		description,
-		icon = FileQuestion,
+		icon: Icon = FileQuestion,
 		actionLabel,
 		actionHref,
 		children
@@ -22,7 +22,7 @@
 
 <div class="flex flex-col items-center justify-center px-4 py-12 text-center">
 	<div class="mb-4 rounded-full bg-muted p-4">
-		<icon class="size-8 text-muted-foreground"></icon>
+		<Icon class="size-8 text-muted-foreground"></Icon>
 	</div>
 	<h3 class="mb-1 text-lg font-semibold text-foreground">{title}</h3>
 	{#if description}

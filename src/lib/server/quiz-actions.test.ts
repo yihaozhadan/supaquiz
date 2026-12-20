@@ -2,8 +2,15 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from './db';
 import { quiz, question } from './db/schema';
 import { toggleQuizStatus, createQuestion, normalizeCorrectAnswer } from './quiz-actions';
-import { MAX_QUESTIONS_PER_QUIZ } from '$lib/constants';
-import { eq } from 'drizzle-orm';
+import { MAX_QUESTIONS_PER_QUIZ } from '#lib/constants.ts';
+
+type QuizRow = typeof quiz.$inferSelect;
+type QuestionRow = typeof question.$inferSelect;
+// Drizzle's fluent query builders are impractical to construct by hand; the
+// mocks below reproduce only the chain steps the code under test uses.
+type SelectChain = ReturnType<typeof db.select>;
+type UpdateChain = ReturnType<typeof db.update>;
+type InsertChain = ReturnType<typeof db.insert>;
 
 // Mock the database
 vi.mock('./db', () => ({
@@ -48,19 +55,21 @@ describe('Quiz Constraints', () => {
 				status: 'draft'
 			};
 
-			vi.mocked(db.query.quiz.findFirst).mockResolvedValue(mockQuiz as any);
+			vi.mocked(db.query.quiz.findFirst).mockResolvedValue(
+				mockQuiz as unknown as QuizRow | undefined
+			);
 			vi.mocked(db.select).mockReturnValue({
 				from: vi.fn().mockReturnValue({
 					where: vi.fn().mockResolvedValue([{ count: 3 }])
 				})
-			} as any);
+			} as unknown as SelectChain);
 			vi.mocked(db.update).mockReturnValue({
 				set: vi.fn().mockReturnValue({
 					where: vi.fn().mockReturnValue({
 						returning: vi.fn().mockResolvedValue([mockQuiz])
 					})
 				})
-			} as any);
+			} as unknown as UpdateChain);
 
 			const formData = new FormData();
 			formData.append('id', '123e4567-e89b-12d3-a456-426614174000');
@@ -78,12 +87,14 @@ describe('Quiz Constraints', () => {
 				status: 'draft'
 			};
 
-			vi.mocked(db.query.quiz.findFirst).mockResolvedValue(mockQuiz as any);
+			vi.mocked(db.query.quiz.findFirst).mockResolvedValue(
+				mockQuiz as unknown as QuizRow | undefined
+			);
 			vi.mocked(db.select).mockReturnValue({
 				from: vi.fn().mockReturnValue({
 					where: vi.fn().mockResolvedValue([{ count: 5 }])
 				})
-			} as any);
+			} as unknown as SelectChain);
 
 			const formData = new FormData();
 			formData.append('id', '123e4567-e89b-12d3-a456-426614174000');
@@ -102,19 +113,21 @@ describe('Quiz Constraints', () => {
 				status: 'draft'
 			};
 
-			vi.mocked(db.query.quiz.findFirst).mockResolvedValue(mockQuiz as any);
+			vi.mocked(db.query.quiz.findFirst).mockResolvedValue(
+				mockQuiz as unknown as QuizRow | undefined
+			);
 			vi.mocked(db.select).mockReturnValue({
 				from: vi.fn().mockReturnValue({
 					where: vi.fn().mockResolvedValue([{ count: 2 }])
 				})
-			} as any);
+			} as unknown as SelectChain);
 			vi.mocked(db.update).mockReturnValue({
 				set: vi.fn().mockReturnValue({
 					where: vi.fn().mockReturnValue({
 						returning: vi.fn().mockResolvedValue([mockQuiz])
 					})
 				})
-			} as any);
+			} as unknown as UpdateChain);
 
 			const formData = new FormData();
 			formData.append('id', '123e4567-e89b-12d3-a456-426614174000');
@@ -141,7 +154,7 @@ describe('Quiz Constraints', () => {
 				values: vi.fn().mockReturnValue({
 					returning: vi.fn().mockResolvedValue([{ id: '123e4567-e89b-12d3-a456-426614174001' }])
 				})
-			} as any);
+			} as unknown as InsertChain);
 
 			const result = await createQuestion(formData);
 
@@ -173,7 +186,7 @@ describe('Quiz Constraints', () => {
 				values: vi.fn().mockReturnValue({
 					returning: vi.fn().mockResolvedValue([{ id: '123e4567-e89b-12d3-a456-426614174001' }])
 				})
-			} as any);
+			} as unknown as InsertChain);
 
 			const result = await createQuestion(formData);
 
@@ -186,7 +199,9 @@ describe('Quiz Constraints', () => {
 				quizId: '123e4567-e89b-12d3-a456-426614174000'
 			}));
 
-			vi.mocked(db.query.question.findMany).mockResolvedValue(mockQuestions as any);
+			vi.mocked(db.query.question.findMany).mockResolvedValue(
+				mockQuestions as unknown as QuestionRow[]
+			);
 
 			const formData = new FormData();
 			formData.append('quizId', '123e4567-e89b-12d3-a456-426614174000');

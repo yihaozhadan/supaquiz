@@ -1,7 +1,7 @@
-import { db } from '$lib/server/db';
-import { quiz, attempt } from '$lib/server/db/schema';
+import { db } from '#lib/server/db.ts';
+import { quiz, attempt } from '#lib/server/db/schema.ts';
 import { count, desc, eq } from 'drizzle-orm';
-import { getEffectiveStatus, type EffectiveQuizStatus } from '$lib/quiz-status';
+import { getEffectiveStatus, type EffectiveQuizStatus } from '#lib/quiz-status.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async () => {

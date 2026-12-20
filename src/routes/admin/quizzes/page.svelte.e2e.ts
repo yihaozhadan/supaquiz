@@ -1,6 +1,6 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
-async function login(page: any) {
+async function login(page: Page) {
 	await page.goto('/admin/login');
 	await page.fill('input[name="username"]', 'admin');
 	await page.fill('input[name="password"]', 'password123');
@@ -20,7 +20,9 @@ test.describe('Quiz CRUD Operations', () => {
 	test('should display quiz list page', async ({ page }) => {
 		await page.goto('/admin/quizzes');
 		await expect(page.locator('h1')).toContainText('Quizzes');
-		await expect(page.locator('a[href="/admin/quizzes/new"]')).toBeVisible();
+		// With an empty database both the header button and the EmptyState action
+		// link to /admin/quizzes/new, so scope to the first match.
+		await expect(page.locator('a[href="/admin/quizzes/new"]').first()).toBeVisible();
 	});
 
 	test('should create a new quiz', async ({ page }) => {
@@ -140,7 +142,7 @@ test.describe('Question Editor', () => {
 		await expect(page.locator('h1')).toContainText('Quizzes');
 	});
 
-	async function createQuizAndOpenEditor(page: any) {
+	async function createQuizAndOpenEditor(page: Page) {
 		await page.goto('/admin/quizzes/new');
 		await page.fill('input[name="title"]', 'Quiz for Questions');
 		await page.fill('textarea[name="description"]', 'Test quiz');

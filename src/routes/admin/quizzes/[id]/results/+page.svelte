@@ -1,17 +1,17 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { invalidateAll } from '$app/navigation';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Card, CardContent } from '$lib/components/ui/card';
-	import { DataTable } from '$lib/components/ui/data-table';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import EmptyState from '$lib/components/admin/EmptyState.svelte';
-	import AttemptDetailSheet from '$lib/components/admin/AttemptDetailSheet.svelte';
-	import { toasts } from '$lib/components/admin/toast';
+	import { refreshAll } from '$app/navigation';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Card, CardContent } from '#lib/components/ui/card/index.ts';
+	import { DataTable } from '#lib/components/ui/data-table/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import EmptyState from '#lib/components/admin/EmptyState.svelte';
+	import AttemptDetailSheet from '#lib/components/admin/AttemptDetailSheet.svelte';
+	import { toasts } from '#lib/components/admin/toast.ts';
 	import {
 		ArrowLeft,
 		CheckCircle2,
@@ -26,16 +26,16 @@
 		Trophy,
 		TrendingDown,
 		Eye
-	} from 'lucide-svelte';
-	import { attemptsToCsv, attemptsToJson } from '$lib/results-format';
-	import { SvelteMap } from 'svelte/reactivity';
+	} from '@lucide/svelte';
+	import { attemptsToCsv, attemptsToJson } from '#lib/results-format.ts';
+	import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 	import {
 		finalPercentage,
 		finalScore,
 		finalTotal,
 		type WritingAnswerReview,
 		type WritingReviewInfo
-	} from '$lib/writing-review';
+	} from '#lib/writing-review.ts';
 
 	let { data, form } = $props();
 
@@ -175,7 +175,7 @@
 	}
 
 	function toggleSelect(id: string) {
-		const next = new Set(selectedIds);
+		const next = new SvelteSet(selectedIds);
 		if (next.has(id)) next.delete(id);
 		else next.add(id);
 		selectedIds = next;
@@ -252,7 +252,7 @@
 
 <!-- Metrics bar (6.6.3) -->
 <div class="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-	{#each metrics as metric}
+	{#each metrics as metric (metric.label)}
 		<Card class="transition-shadow duration-200 hover:shadow-md">
 			<CardContent class="p-4">
 				<div class="flex items-center justify-between">
@@ -416,12 +416,12 @@
 						return async ({ result }) => {
 							if (result.type === 'success') {
 								selectedIds = new Set();
-								await invalidateAll();
+								await refreshAll();
 							}
 						};
 					}}
 				>
-					{#each [...selectedIds] as id}
+					{#each [...selectedIds] as id (id)}
 						<input type="hidden" name="ids" value={id} />
 					{/each}
 					<button type="submit" class="w-full">Delete</button>

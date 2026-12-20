@@ -1,5 +1,5 @@
 import { SignJWT, jwtVerify } from 'jose';
-import { env } from '$env/dynamic/private';
+import { COOKIE_SECURE, SESSION_SECRET } from '$app/env/private';
 import { db } from './db';
 import { admin } from './db/schema';
 import { eq } from 'drizzle-orm';
@@ -8,10 +8,10 @@ import type { Cookies } from '@sveltejs/kit';
 const SESSION_COOKIE_NAME = 'admin_session';
 const SESSION_EXPIRY_HOURS = 24;
 
-const cookieSecure = env.COOKIE_SECURE === 'true';
+const cookieSecure = COOKIE_SECURE === 'true';
 
 function getSecretKey() {
-	const secret = env.SESSION_SECRET;
+	const secret = SESSION_SECRET;
 	if (!secret) throw new Error('SESSION_SECRET is not set');
 	return new TextEncoder().encode(secret);
 }
@@ -47,7 +47,7 @@ export async function verifySession(cookies: Cookies) {
 		});
 
 		return adminRecord;
-	} catch (error) {
+	} catch {
 		return null;
 	}
 }

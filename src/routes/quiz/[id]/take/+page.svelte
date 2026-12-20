@@ -1,10 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import { Button } from '$lib/components/ui/button';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Card, CardContent, CardHeader, CardTitle } from '$lib/components/ui/card';
-	import QuestionMedia from '$lib/components/QuestionMedia.svelte';
-	import type { SectionGroup } from '$lib/question-selection';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Card, CardContent, CardHeader, CardTitle } from '#lib/components/ui/card/index.ts';
+	import QuestionMedia from '#lib/components/QuestionMedia.svelte';
+	import type { SectionGroup } from '#lib/question-selection.ts';
 	import {
 		ChevronDown,
 		ChevronLeft,
@@ -14,7 +14,7 @@
 		Eye,
 		GripVertical,
 		Loader2
-	} from 'lucide-svelte';
+	} from '@lucide/svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -384,9 +384,9 @@
 							{#each section.questions as question (question.id)}
 								<Card>
 									<CardHeader>
-										<span class="text-sm text-muted-foreground"
-											>Question {question.number} of {totalQuestions}</span
-										>
+										<span class="text-sm text-muted-foreground">
+											Question {question.number} of {totalQuestions}
+										</span>
 										<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
 									</CardHeader>
 									<CardContent class="space-y-4">
@@ -403,9 +403,9 @@
 				{#each data.questions as question, index (question.id)}
 					<Card>
 						<CardHeader>
-							<span class="text-sm text-muted-foreground"
-								>Question {index + 1} of {totalQuestions}</span
-							>
+							<span class="text-sm text-muted-foreground">
+								Question {index + 1} of {totalQuestions}
+							</span>
 							<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
 						</CardHeader>
 						<CardContent class="space-y-4">

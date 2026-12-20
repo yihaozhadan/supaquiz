@@ -6,16 +6,16 @@
 		CardHeader,
 		CardTitle,
 		CardDescription
-	} from '$lib/components/ui/card';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Textarea } from '$lib/components/ui/textarea';
-	import { Switch } from '$lib/components/ui/switch';
-	import { Label } from '$lib/components/ui/label';
-	import * as Select from '$lib/components/ui/select';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import { toasts } from '$lib/components/admin/toast';
-	import { ArrowLeft, Loader2 } from 'lucide-svelte';
+	} from '#lib/components/ui/card/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Textarea } from '#lib/components/ui/textarea/index.ts';
+	import { Switch } from '#lib/components/ui/switch/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import { toasts } from '#lib/components/admin/toast.ts';
+	import { ArrowLeft, Loader2 } from '@lucide/svelte';
 
 	let { form } = $props();
 

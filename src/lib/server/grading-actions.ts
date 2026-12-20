@@ -12,7 +12,7 @@ import { db } from './db';
 import { answerReview, attempt, question, quiz } from './db/schema';
 import { writingGradeSchema } from './validations';
 import { parseIntake } from './intake';
-import { writingMaxScore } from '$lib/writing-review';
+import { writingMaxScore } from '#lib/writing-review.ts';
 
 export type GradingQueueFilter = 'pending' | 'graded' | 'all';
 
@@ -70,9 +70,7 @@ export async function ensureWritingReviewRows(): Promise<number> {
 		const writingIds = writingByQuiz.get(a.quizId);
 		if (!writingIds || writingIds.length === 0) continue;
 		// Legacy attempts lack the served list and fall back to the full pool.
-		const served = new Set(
-			Array.isArray(a.questionIds) ? a.questionIds : writingIds
-		);
+		const served = new Set(Array.isArray(a.questionIds) ? a.questionIds : writingIds);
 		for (const qid of writingIds) {
 			if (served.has(qid) && !existingPairs.has(`${a.id}:${qid}`)) {
 				missing.push({ attemptId: a.id, questionId: qid });
@@ -99,7 +97,9 @@ export async function getPendingGradingCount(): Promise<number> {
  * List writing answers awaiting (or having completed) review across all
  * quizzes, newest submissions first with pending items on top.
  */
-export async function getGradingQueue(filter: GradingQueueFilter = 'pending'): Promise<GradingQueueItem[]> {
+export async function getGradingQueue(
+	filter: GradingQueueFilter = 'pending'
+): Promise<GradingQueueItem[]> {
 	await ensureWritingReviewRows();
 
 	const rows = await db
@@ -147,9 +147,10 @@ export async function getGradingQueue(filter: GradingQueueFilter = 'pending'): P
 				gradedAt: row.gradedAt
 			};
 		})
-		.filter((item) =>
-			// The URL filter uses 'pending', while row status is 'pending_review'.
-			filter === 'all' || item.status === (filter === 'pending' ? 'pending_review' : filter)
+		.filter(
+			(item) =>
+				// The URL filter uses 'pending', while row status is 'pending_review'.
+				filter === 'all' || item.status === (filter === 'pending' ? 'pending_review' : filter)
 		);
 
 	// Pending first, then oldest submissions first so the queue works FIFO.

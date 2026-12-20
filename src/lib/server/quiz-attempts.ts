@@ -3,7 +3,7 @@ import { db } from './db';
 import { answerReview, attempt, question, quiz } from './db/schema';
 import { normalizeCorrectAnswer, normalizeQuestion } from './quiz-actions';
 import { gradeQuiz, isWritingType, type GradableQuestion } from './grading';
-import { getEffectiveStatus, type StoredQuizStatus } from '$lib/quiz-status';
+import { getEffectiveStatus, type StoredQuizStatus } from '#lib/quiz-status.ts';
 
 export interface IntakeFormField {
 	name: string;

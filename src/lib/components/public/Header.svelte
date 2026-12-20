@@ -1,21 +1,24 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import { Menu, X } from 'lucide-svelte';
-	import { buttonVariants } from '$lib/components/ui/button';
-	import * as Sheet from '$lib/components/ui/sheet';
+	import { Menu } from '@lucide/svelte';
+	import { resolve } from '$app/paths';
+	import { buttonVariants } from '#lib/components/ui/button/index.ts';
+	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 
 	const navItems = [
-		{ href: '/quizzes', label: 'Browse Quizzes', exact: false },
-		{ href: '/docs', label: 'Docs', exact: false },
-		{ href: '/about', label: 'About', exact: false }
-	];
+		{ href: '/(public)/quizzes', label: 'Browse Quizzes', exact: false },
+		{ href: '/(public)/docs', label: 'Docs', exact: false },
+		{ href: '/(public)/about', label: 'About', exact: false }
+	] as const;
 
 	let mobileOpen = $state(false);
 	let scrolled = $state(false);
 
-	function isActive(href: string, exact: boolean) {
-		if (exact) return page.url.pathname === href;
-		return page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	function isActive(href: (typeof navItems)[number]['href'], exact: boolean) {
+		// navItems hold Kit route IDs; compare against the resolved URL pathname.
+		const path = resolve(href);
+		if (exact) return page.url.pathname === path;
+		return page.url.pathname === path || page.url.pathname.startsWith(path + '/');
 	}
 
 	$effect(() => {
@@ -45,7 +48,7 @@
 >
 	<div class="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
 		<a
-			href="/"
+			href={resolve('/(public)')}
 			class="flex items-center gap-2 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 		>
 			<span
@@ -57,9 +60,9 @@
 		</a>
 
 		<nav class="hidden items-center gap-1 md:flex" aria-label="Primary">
-			{#each navItems as item}
+			{#each navItems as item (item.href)}
 				<a
-					href={item.href}
+					href={resolve(item.href)}
 					class="flex min-h-11 items-center rounded-md px-3 py-2 text-sm font-medium transition-colors
 						{isActive(item.href, item.exact)
 						? 'text-foreground'
@@ -73,12 +76,17 @@
 
 		<div class="hidden items-center gap-2 md:flex">
 			<a
-				href="/admin/login"
+				href={resolve('/admin/login')}
 				class="inline-flex h-10 min-h-11 items-center justify-center rounded-md px-4 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
 			>
 				Admin Login
 			</a>
-			<a href="/quizzes" class={buttonVariants({ size: 'default' }) + ' min-h-11'}> Login </a>
+			<a
+				href={resolve('/(public)/quizzes')}
+				class={buttonVariants({ size: 'default' }) + ' min-h-11'}
+			>
+				Login
+			</a>
 		</div>
 
 		<button
@@ -95,7 +103,11 @@
 <Sheet.Root bind:open={mobileOpen}>
 	<Sheet.Content side="right" class="w-full max-w-xs p-0">
 		<div class="flex h-16 items-center justify-between border-b px-4">
-			<a href="/" onclick={() => (mobileOpen = false)} class="flex items-center gap-2">
+			<a
+				href={resolve('/(public)')}
+				onclick={() => (mobileOpen = false)}
+				class="flex items-center gap-2"
+			>
 				<span
 					class="inline-flex h-8 w-8 items-center justify-center rounded-md bg-primary font-bold text-primary-foreground"
 				>
@@ -105,9 +117,9 @@
 			</a>
 		</div>
 		<nav class="flex flex-col gap-1 p-4" aria-label="Mobile">
-			{#each navItems as item}
+			{#each navItems as item (item.href)}
 				<a
-					href={item.href}
+					href={resolve(item.href)}
 					onclick={() => (mobileOpen = false)}
 					class="flex min-h-11 items-center rounded-md px-3 py-2.5 text-sm font-medium transition-colors
 						{isActive(item.href, item.exact)
@@ -121,14 +133,14 @@
 		</nav>
 		<div class="mt-auto flex flex-col gap-2 border-t p-4">
 			<a
-				href="/admin/login"
+				href={resolve('/admin/login')}
 				onclick={() => (mobileOpen = false)}
 				class="inline-flex h-11 items-center justify-center rounded-md px-4 text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
 			>
 				Admin Login
 			</a>
 			<a
-				href="/quizzes"
+				href={resolve('/(public)/quizzes')}
 				onclick={() => (mobileOpen = false)}
 				class={buttonVariants({ class: 'h-11 w-full' })}
 			>

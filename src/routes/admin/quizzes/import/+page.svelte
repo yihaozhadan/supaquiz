@@ -6,12 +6,12 @@
 		CardHeader,
 		CardTitle,
 		CardDescription
-	} from '$lib/components/ui/card';
-	import { Button } from '$lib/components/ui/button';
-	import { Label } from '$lib/components/ui/label';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import { toasts } from '$lib/components/admin/toast';
-	import { ArrowLeft, Loader2, Upload } from 'lucide-svelte';
+	} from '#lib/components/ui/card/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import { toasts } from '#lib/components/admin/toast.ts';
+	import { ArrowLeft, Loader2, Upload } from '@lucide/svelte';
 
 	let { form } = $props();
 

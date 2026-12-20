@@ -1,6 +1,6 @@
 import { redirect } from '@sveltejs/kit';
-import { verifySession } from '$lib/server/auth';
-import { getPendingGradingCount } from '$lib/server/grading-actions';
+import { verifySession } from '#lib/server/auth.ts';
+import { getPendingGradingCount } from '#lib/server/grading-actions.ts';
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ cookies, url }) => {

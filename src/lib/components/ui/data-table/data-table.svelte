@@ -1,7 +1,7 @@
 <script lang="ts" generics="T">
-	import { cn } from '$lib/utils.js';
-	import { Button } from '$lib/components/ui/button';
-	import { ArrowUpDown, ChevronLeft, ChevronRight } from 'lucide-svelte';
+	import { cn } from '#lib/utils.js';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { ArrowUpDown, ChevronLeft, ChevronRight } from '@lucide/svelte';
 	import type { Snippet } from 'svelte';
 
 	type SortDirection = 'asc' | 'desc' | null;
@@ -93,7 +93,7 @@
 		<table class="min-w-full divide-y divide-border">
 			<thead class="bg-muted">
 				<tr>
-					{#each columns as column}
+					{#each columns as column (column.id)}
 						<th
 							class={cn(
 								'px-4 py-3 text-left text-xs font-medium tracking-wider text-muted-foreground uppercase',
@@ -134,7 +134,7 @@
 			<tbody class="divide-y divide-border bg-card">
 				{#each paginatedData as row, i (i)}
 					<tr class="transition-colors hover:bg-muted/50">
-						{#each columns as column}
+						{#each columns as column (column.id)}
 							<td class={cn('px-4 py-3 text-sm', column.class)}>
 								{@render cell({ row, column })}
 							</td>
@@ -156,7 +156,7 @@
 	<div class="space-y-3 sm:hidden">
 		{#each paginatedData as row, i (i)}
 			<div class="space-y-2 rounded-lg border border-border bg-card p-4">
-				{#each displayColumns as column}
+				{#each displayColumns as column (column.id)}
 					<div class="flex items-start justify-between gap-2">
 						<span class="shrink-0 text-xs font-medium text-muted-foreground">{column.header}</span>
 						<span class="min-w-0 flex-1 text-right text-sm text-foreground">
@@ -186,7 +186,7 @@
 				onchange={handlePageSizeChange}
 				aria-label="Entries per page"
 			>
-				{#each pageSizeOptions as size}
+				{#each pageSizeOptions as size (size)}
 					<option value={size}>{size}</option>
 				{/each}
 			</select>
@@ -203,7 +203,7 @@
 			>
 				<ChevronLeft class="size-4" />
 			</Button>
-			{#each Array.from({ length: totalPages }, (_, i) => i + 1) as page}
+			{#each Array.from({ length: totalPages }, (_, i) => i + 1) as page (page)}
 				{#if page === 1 || page === totalPages || (page >= currentPage - 1 && page <= currentPage + 1)}
 					<Button
 						variant={page === currentPage ? 'default' : 'outline'}

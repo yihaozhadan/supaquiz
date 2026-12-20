@@ -1,5 +1,5 @@
 import type { PageServerLoad } from './$types';
-import { getPublicQuizzesPaged } from '$lib/server/public-quizzes';
+import { getPublicQuizzesPaged } from '#lib/server/public-quizzes.ts';
 import { error } from '@sveltejs/kit';
 
 const VALID_STATUSES = ['active', 'all', 'expired'] as const;
@@ -12,10 +12,10 @@ export const load: PageServerLoad = async ({ url }) => {
 	const sort = url.searchParams.get('sort') ?? 'newest';
 	const page = Number(url.searchParams.get('page') ?? '1');
 
-	if (!VALID_STATUSES.includes(status as any)) {
+	if (!VALID_STATUSES.includes(status as (typeof VALID_STATUSES)[number])) {
 		error(400, 'Invalid status filter');
 	}
-	if (!VALID_SORTS.includes(sort as any)) {
+	if (!VALID_SORTS.includes(sort as (typeof VALID_SORTS)[number])) {
 		error(400, 'Invalid sort option');
 	}
 	if (!Number.isInteger(page) || page < 1) {

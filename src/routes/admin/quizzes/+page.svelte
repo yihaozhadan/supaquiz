@@ -1,17 +1,16 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
-	import { invalidateAll } from '$app/navigation';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Badge } from '$lib/components/ui/badge';
-	import { DataTable } from '$lib/components/ui/data-table';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import * as AlertDialog from '$lib/components/ui/alert-dialog';
-	import * as Select from '$lib/components/ui/select';
-	import PageHeader from '$lib/components/admin/PageHeader.svelte';
-	import EmptyState from '$lib/components/admin/EmptyState.svelte';
-	import { toasts } from '$lib/components/admin/toast';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { DataTable } from '#lib/components/ui/data-table/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import * as AlertDialog from '#lib/components/ui/alert-dialog/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import PageHeader from '#lib/components/admin/PageHeader.svelte';
+	import EmptyState from '#lib/components/admin/EmptyState.svelte';
+	import { toasts } from '#lib/components/admin/toast.ts';
 	import {
 		MoreHorizontal,
 		Pencil,
@@ -27,7 +26,7 @@
 		Archive,
 		ArchiveRestore,
 		CalendarClock
-	} from 'lucide-svelte';
+	} from '@lucide/svelte';
 
 	let { data, form } = $props();
 
@@ -217,13 +216,13 @@
 							</Button>
 						</DropdownMenu.Trigger>
 						<DropdownMenu.Content align="end">
-							<a href="/admin/quizzes/{quiz.id}/edit" class="contents">
+							<a href={resolve('/admin/quizzes/[id]/edit', { id: quiz.id })} class="contents">
 								<DropdownMenu.Item>
 									<Pencil class="mr-2 size-4" />
 									Edit
 								</DropdownMenu.Item>
 							</a>
-							<a href="/admin/quizzes/{quiz.id}/results" class="contents">
+							<a href={resolve('/admin/quizzes/[id]/results', { id: quiz.id })} class="contents">
 								<DropdownMenu.Item>
 									<BarChart3 class="mr-2 size-4" />
 									View Results
@@ -237,7 +236,7 @@
 								Preview
 							</DropdownMenu.Item>
 							<DropdownMenu.Separator />
-							<a href="/admin/quizzes/{quiz.id}/export" class="contents">
+							<a href={resolve('/admin/quizzes/[id]/export', { id: quiz.id })} class="contents">
 								<DropdownMenu.Item>
 									<FileJson class="mr-2 size-4" />
 									Export

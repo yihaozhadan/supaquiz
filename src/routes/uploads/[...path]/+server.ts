@@ -1,11 +1,11 @@
 import { readFile } from 'fs/promises';
 import { error } from '@sveltejs/kit';
-import { env } from '$env/dynamic/private';
+import { DATA_DIR as DATA_DIR_ENV } from '$app/env/private';
 import { join, sep } from 'path';
-import { MIME_MAP } from '$lib/server/mime-types';
+import { MIME_MAP } from '#lib/server/mime-types.ts';
 import type { RequestHandler } from './$types';
 
-const DATA_DIR = env.DATA_DIR || './data';
+const DATA_DIR = DATA_DIR_ENV || './data';
 const UPLOADS_DIR = join(DATA_DIR, 'uploads');
 
 export const GET: RequestHandler = async ({ params }) => {

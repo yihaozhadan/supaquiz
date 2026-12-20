@@ -28,6 +28,29 @@ vi.mock('./quiz-actions', () => ({
 	getQuizById: vi.fn()
 }));
 
+type InsertRow = Record<string, unknown>;
+
+/**
+ * Stub db.insert so imported rows are captured per table: quiz inserts get a
+ * fresh id from returning(), group inserts are routed by table identity,
+ * and question arrays land in insertedQuestions.
+ */
+function stubDbInsert() {
+	vi.mocked(db.insert).mockImplementation(((table: unknown) => ({
+		values: vi.fn((values: InsertRow | InsertRow[]) => {
+			if (Array.isArray(values)) {
+				if (table === questionGroup) insertedGroups.push(...values);
+				else insertedQuestions.push(...values);
+				return { returning: vi.fn().mockResolvedValue(values) };
+			}
+			insertedQuizzes.push(values);
+			return {
+				returning: vi.fn().mockResolvedValue([{ ...values, id: 'new-quiz-id' }])
+			};
+		})
+	})) as unknown as typeof db.insert);
+}
+
 describe('Quiz Import/Export', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
@@ -84,7 +107,7 @@ describe('Quiz Import/Export', () => {
 						orderIndex: 0
 					}
 				]
-			} as any);
+			} as unknown as Awaited<ReturnType<typeof getQuizById>>);
 
 			const result = await exportQuiz('quiz-1');
 
@@ -103,8 +126,9 @@ describe('Quiz Import/Export', () => {
 				}
 			]);
 			// Quiz/question ids and status should not be present in export
-			expect((result?.quiz as any).id).toBeUndefined();
-			expect((result?.questions[0] as any).id).toBeUndefined();
+			if (!result) throw new Error('expected an export');
+			expect('id' in result.quiz).toBe(false);
+			expect('id' in result.questions[0]).toBe(false);
 		});
 	});
 
@@ -120,22 +144,7 @@ describe('Quiz Import/Export', () => {
 		});
 
 		it('imports a valid export, creating a draft quiz and its questions', async () => {
-			vi.mocked(db.insert).mockImplementation(
-				(table: any) =>
-					({
-						values: vi.fn((values: any) => {
-							if (Array.isArray(values)) {
-								if (table === questionGroup) insertedGroups.push(...values);
-								else insertedQuestions.push(...values);
-								return { returning: vi.fn().mockResolvedValue(values) };
-							}
-							insertedQuizzes.push(values);
-							return {
-								returning: vi.fn().mockResolvedValue([{ ...values, id: 'new-quiz-id' }])
-							};
-						})
-					}) as any
-			);
+			stubDbInsert();
 
 			const exportData = {
 				version: 1,
@@ -180,22 +189,7 @@ describe('Quiz Import/Export', () => {
 		});
 
 		it('imports ordering questions with their sequence intact', async () => {
-			vi.mocked(db.insert).mockImplementation(
-				() =>
-					({
-						values: vi.fn((values: any) => {
-							if (Array.isArray(values)) insertedQuestions.push(...values);
-							else insertedQuizzes.push(values);
-							return {
-								returning: vi
-									.fn()
-									.mockResolvedValue(
-										Array.isArray(values) ? values : [{ ...values, id: 'new-quiz-id' }]
-									)
-							};
-						})
-					}) as any
-			);
+			stubDbInsert();
 
 			const optionA = '123e4567-e89b-12d3-a456-426614174101';
 			const optionB = '123e4567-e89b-12d3-a456-426614174102';
@@ -236,22 +230,7 @@ describe('Quiz Import/Export', () => {
 		});
 
 		it('imports legacy fitb questions as writing with an empty correct answer', async () => {
-			vi.mocked(db.insert).mockImplementation(
-				() =>
-					({
-						values: vi.fn((values: any) => {
-							if (Array.isArray(values)) insertedQuestions.push(...values);
-							else insertedQuizzes.push(values);
-							return {
-								returning: vi
-									.fn()
-									.mockResolvedValue(
-										Array.isArray(values) ? values : [{ ...values, id: 'new-quiz-id' }]
-									)
-							};
-						})
-					}) as any
-			);
+			stubDbInsert();
 
 			const exportData = {
 				version: 1,
@@ -288,22 +267,7 @@ describe('Quiz Import/Export', () => {
 
 		it('warns when a referenced media file is missing', async () => {
 			vi.mocked(copyQuestionMedia).mockResolvedValue(null);
-			vi.mocked(db.insert).mockImplementation(
-				(table: any) =>
-					({
-						values: vi.fn((values: any) => {
-							if (Array.isArray(values)) {
-								if (table === questionGroup) insertedGroups.push(...values);
-								else insertedQuestions.push(...values);
-								return { returning: vi.fn().mockResolvedValue(values) };
-							}
-							insertedQuizzes.push(values);
-							return {
-								returning: vi.fn().mockResolvedValue([{ ...values, id: 'new-quiz-id' }])
-							};
-						})
-					}) as any
-			);
+			stubDbInsert();
 
 			const exportData = {
 				version: 1,
@@ -344,22 +308,7 @@ describe('Quiz Import/Export', () => {
 		});
 
 		it('recreates groups and re-links questions by group name', async () => {
-			vi.mocked(db.insert).mockImplementation(
-				(table: any) =>
-					({
-						values: vi.fn((values: any) => {
-							if (Array.isArray(values)) {
-								if (table === questionGroup) insertedGroups.push(...values);
-								else insertedQuestions.push(...values);
-								return { returning: vi.fn().mockResolvedValue(values) };
-							}
-							insertedQuizzes.push(values);
-							return {
-								returning: vi.fn().mockResolvedValue([{ ...values, id: 'new-quiz-id' }])
-							};
-						})
-					}) as any
-			);
+			stubDbInsert();
 
 			const exportData = {
 				version: 1,

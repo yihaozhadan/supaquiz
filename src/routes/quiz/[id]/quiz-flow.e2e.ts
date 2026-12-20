@@ -62,9 +62,28 @@ async function archiveQuiz(page: Page, title: string) {
 }
 
 test.describe('Public quiz flow', () => {
+	// Quizzes created by the currently running test. They are archived after
+	// every test — including failed ones — so a mid-flow failure can never
+	// leak an active quiz against the global 5-active-quizzes cap.
+	const createdTitles: string[] = [];
+
+	test.afterEach(async ({ page }) => {
+		// Cleanup must never mask the original test result, and a broken page
+		// state shouldn't stall the suite for the default 30s per step.
+		page.setDefaultTimeout(10_000);
+		for (const title of createdTitles.splice(0)) {
+			try {
+				await archiveQuiz(page, title);
+			} catch {
+				// Best-effort: leave the quiz as-is if archiving fails.
+			}
+		}
+	});
+
 	test('participant can access, take, and submit a quiz to see results', async ({ page }) => {
 		await login(page);
 		const title = `E2E Flow Quiz ${Date.now()}`;
+		createdTitles.push(title);
 		const quizId = await createQuizWithQuestion(page, title);
 
 		// Log out of the admin session so we exercise the flow as an anonymous participant.
@@ -86,13 +105,12 @@ test.describe('Public quiz flow', () => {
 		await expect(page).toHaveURL(new RegExp(`/quiz/${quizId}/results/.+`));
 		await expect(page.locator('body')).toContainText('Quiz Complete');
 		await expect(page.locator('body')).toContainText('1 out of 1');
-
-		await archiveQuiz(page, title);
 	});
 
 	test('participant can answer an ordering question with accessible controls', async ({ page }) => {
 		await login(page);
 		const title = `E2E Ordering Quiz ${Date.now()}`;
+		createdTitles.push(title);
 
 		await page.goto('/admin/quizzes/new');
 		await page.fill('input[name="title"]', title);
@@ -155,13 +173,12 @@ test.describe('Public quiz flow', () => {
 		await expect(page.locator('body')).toContainText('1 out of 1');
 		await expect(page.locator('body')).toContainText('Correct order:');
 		await expect(page.locator('body')).toContainText('First → Second → Third');
-
-		await archiveQuiz(page, title);
 	});
 
 	test('participant sees the group description above grouped questions', async ({ page }) => {
 		await login(page);
 		const title = `E2E Group Description Quiz ${Date.now()}`;
+		createdTitles.push(title);
 
 		await page.goto('/admin/quizzes/new');
 		await page.fill('input[name="title"]', title);
@@ -219,13 +236,12 @@ test.describe('Public quiz flow', () => {
 		await page.click('button:has-text("Submit Quiz")');
 		await expect(page).toHaveURL(new RegExp(`/quiz/${quizId}/results/.+`));
 		await expect(page.locator('body')).toContainText('1 out of 1');
-
-		await archiveQuiz(page, title);
 	});
 
 	test('blocks access to an inactive (draft) quiz', async ({ page }) => {
 		await login(page);
 		const title = `E2E Draft Quiz ${Date.now()}`;
+		createdTitles.push(title);
 		await page.goto('/admin/quizzes/new');
 		await page.fill('input[name="title"]', title);
 		await page.fill('textarea[name="description"]', 'Should remain in draft');

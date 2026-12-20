@@ -1,11 +1,12 @@
-import { createQuiz } from '$lib/server/quiz-actions';
+import { createQuiz } from '#lib/server/quiz-actions.ts';
 import { redirect } from '@sveltejs/kit';
+import type { PageServerLoad, Actions } from './$types';
 
-export async function load() {
+export const load: PageServerLoad = async () => {
 	return {};
-}
+};
 
-export const actions = {
+export const actions: Actions = {
 	default: async ({ request }) => {
 		const result = await createQuiz(await request.formData());
 		if (result.success && result.quiz) {

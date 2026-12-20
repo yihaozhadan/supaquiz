@@ -8,7 +8,11 @@
  * The intake form data is stored as a JSON array of { field, value } entries,
  * or as a plain object keyed by field name. Both shapes are tolerated.
  */
-export function parseIntake(intakeFormData: unknown): { name: string; email: string; raw: unknown } {
+export function parseIntake(intakeFormData: unknown): {
+	name: string;
+	email: string;
+	raw: unknown;
+} {
 	if (intakeFormData == null) {
 		return { name: 'Anonymous', email: '', raw: null };
 	}

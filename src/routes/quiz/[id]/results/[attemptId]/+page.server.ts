@@ -1,17 +1,17 @@
 import { error } from '@sveltejs/kit';
 import { eq } from 'drizzle-orm';
-import { db } from '$lib/server/db';
-import { answerReview, question, quiz } from '$lib/server/db/schema';
+import { db } from '#lib/server/db.ts';
+import { answerReview, question, quiz } from '#lib/server/db/schema.ts';
 import {
 	getAttemptById,
 	resolveParticipantKey,
 	type IntakeFormField
-} from '$lib/server/quiz-attempts';
-import { normalizeQuestion } from '$lib/server/quiz-actions';
-import { getParticipantId } from '$lib/server/quiz-session';
-import { getPreviewAttempt } from '$lib/server/preview-store';
-import { verifySession } from '$lib/server/auth';
-import { isWritingType } from '$lib/server/grading';
+} from '#lib/server/quiz-attempts.ts';
+import { normalizeQuestion } from '#lib/server/quiz-actions.ts';
+import { getParticipantId } from '#lib/server/quiz-session.ts';
+import { getPreviewAttempt } from '#lib/server/preview-store.ts';
+import { verifySession } from '#lib/server/auth.ts';
+import { isWritingType } from '#lib/server/grading.ts';
 import {
 	finalPercentage,
 	finalScore,
@@ -19,7 +19,7 @@ import {
 	summarizeWritingReviews,
 	writingMaxScore,
 	type WritingAnswerReview
-} from '$lib/writing-review';
+} from '#lib/writing-review.ts';
 import type { PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ params, cookies }) => {

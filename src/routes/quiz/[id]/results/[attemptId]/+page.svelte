@@ -5,14 +5,22 @@
 		CardHeader,
 		CardTitle,
 		CardDescription
-	} from '$lib/components/ui/card';
-	import { Badge } from '$lib/components/ui/badge';
-	import { Button, buttonVariants } from '$lib/components/ui/button';
-	import QuestionMedia from '$lib/components/QuestionMedia.svelte';
-	import CodeSnippet from '$lib/components/CodeSnippet.svelte';
-	import { paginationRange } from '$lib/pagination';
+	} from '#lib/components/ui/card/index.ts';
+	import { Badge } from '#lib/components/ui/badge/index.ts';
+	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
+	import QuestionMedia from '#lib/components/QuestionMedia.svelte';
+	import CodeSnippet from '#lib/components/CodeSnippet.svelte';
+	import { paginationRange } from '#lib/pagination.ts';
 	import { resolve } from '$app/paths';
-	import { CheckCircle2, ChevronLeft, ChevronRight, Eye, Hourglass, Trophy, XCircle } from 'lucide-svelte';
+	import {
+		CheckCircle2,
+		ChevronLeft,
+		ChevronRight,
+		Eye,
+		Hourglass,
+		Trophy,
+		XCircle
+	} from '@lucide/svelte';
 	import type { PageData } from './$types';
 
 	let { data }: { data: PageData } = $props();
@@ -119,8 +127,8 @@
 					<Hourglass class="size-4 shrink-0" />
 					<span>
 						{data.writing.pendingCount} of {data.writing.totalCount} writing
-						{data.writing.pendingCount === 1 ? 'answer is' : 'answers are'} pending review —
-						your final score may increase once graded.
+						{data.writing.pendingCount === 1 ? 'answer is' : 'answers are'} pending review — your final
+						score may increase once graded.
 					</span>
 				</div>
 			{/if}
@@ -247,7 +255,11 @@
 				Back to quiz editor
 			</a>
 		{/if}
-		<a href={resolve('/quizzes')} class={buttonVariants({ variant: 'outline', class: 'min-h-11' })}>
+
+		<a
+			href={resolve('/(public)/quizzes')}
+			class={buttonVariants({ variant: 'outline', class: 'min-h-11' })}
+		>
 			Browse more quizzes
 		</a>
 	</div>

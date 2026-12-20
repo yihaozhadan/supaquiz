@@ -1,13 +1,13 @@
 import { readdir, stat, unlink, rmdir } from 'fs/promises';
 import type { Dirent } from 'fs';
 import { join, relative, dirname, sep, posix } from 'path';
-import { env } from '$env/dynamic/private';
+import { DATA_DIR as DATA_DIR_ENV } from '$app/env/private';
 import { db } from './db';
 import { quiz, question } from './db/schema';
-import { eq, inArray } from 'drizzle-orm';
+import { inArray } from 'drizzle-orm';
 import { EXT_TO_MIME, type FileKind } from './mime-types';
 
-const DATA_DIR = env.DATA_DIR || './data';
+const DATA_DIR = DATA_DIR_ENV || './data';
 const UPLOADS_DIR = join(DATA_DIR, 'uploads');
 
 export interface FileEntry {
@@ -77,11 +77,7 @@ function toPosix(p: string): string {
  * Orphaned = no `question.mediaUrl` references the file's relative path.
  */
 export async function listFiles(): Promise<FileEntry[]> {
-	const [filePaths, questions, quizzes] = await Promise.all([
-		walk(UPLOADS_DIR),
-		db.select().from(question),
-		db.select({ id: quiz.id, title: quiz.title }).from(quiz)
-	]);
+	const [filePaths, questions] = await Promise.all([walk(UPLOADS_DIR), db.select().from(question)]);
 
 	// Build a set of referenced relative paths (POSIX, relative to DATA_DIR).
 	const referenced = new Set<string>();
@@ -91,8 +87,6 @@ export async function listFiles(): Promise<FileEntry[]> {
 		const normalized = q.mediaUrl.replace(/^\/+/, '');
 		referenced.add(normalized);
 	}
-
-	const quizTitleMap = new Map(quizzes.map((q) => [q.id, q.title]));
 
 	const entries: FileEntry[] = [];
 	for (const abs of filePaths) {

@@ -1,19 +1,22 @@
 {
-	"extends": "./.svelte-kit/tsconfig.json",
+	"extends": "$app/tsconfig",
 	"compilerOptions": {
-		"rewriteRelativeImportExtensions": true,
-		"allowJs": true,
-		"checkJs": true,
-		"esModuleInterop": true,
-		"forceConsistentCasingInFileNames": true,
-		"resolveJsonModule": true,
-		"skipLibCheck": true,
 		"sourceMap": true,
-		"strict": true,
-		"moduleResolution": "bundler"
-	}
-	// Path aliases are handled by https://svelte.dev/docs/kit/configuration#alias
-	// except $lib which is handled by https://svelte.dev/docs/kit/configuration#files
+		"strict": true
+	},
+	"include": [
+		"src",
+		"scripts",
+		"vite.config.ts",
+		"vitest.config.ts",
+		"eslint.config.js",
+		"drizzle.config.ts",
+		"playwright.config.ts"
+	],
+	// TypeScript 7 (native) needs a content mapper to understand .svelte files.
+	"contentMappers": [{ "package": "@sveltejs/ts-content-mapper" }]
+	// Module resolution for `#lib/*` subpath imports is declared in the
+	// `imports` field of package.json (SvelteKit 3 replaced the `$lib` alias).
 	//
 	// To make changes to top-level options such as include and exclude, we recommend extending
 	// the generated config; see https://svelte.dev/docs/kit/configuration#typescript

@@ -6,12 +6,12 @@
 		CardHeader,
 		CardTitle,
 		CardDescription
-	} from '$lib/components/ui/card';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
-	import QuestionMedia from '$lib/components/QuestionMedia.svelte';
-	import { Clock, Eye, FileQuestion, Lock, Loader2, ShieldAlert } from 'lucide-svelte';
+	} from '#lib/components/ui/card/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
+	import QuestionMedia from '#lib/components/QuestionMedia.svelte';
+	import { Clock, Eye, FileQuestion, Lock, Loader2, ShieldAlert } from '@lucide/svelte';
 	import type { ActionData, PageData } from './$types';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();

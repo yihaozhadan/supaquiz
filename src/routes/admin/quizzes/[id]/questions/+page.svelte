@@ -1,6 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
-	import { toasts } from '$lib/components/admin/toast';
+	import { toasts } from '#lib/components/admin/toast.ts';
+	import { resolve } from '$app/paths';
 
 	let { data, form } = $props();
 
@@ -9,10 +9,9 @@
 		if (form?.success) toasts.success('Question saved');
 	});
 
-	const quiz = data.quiz;
+	const quiz = $derived(data.quiz);
 	let questionType = $state('mcq_single');
 	let options = $state([{ id: crypto.randomUUID(), text: '', isCorrect: false }]);
-	let correctAnswer = $state('');
 
 	function addOption() {
 		options = [...options, { id: crypto.randomUUID(), text: '', isCorrect: false }];
@@ -40,7 +39,10 @@
 </script>
 
 <div class="mb-6">
-	<a href="/admin/quizzes/{quiz.id}/edit" class="text-blue-600 hover:text-blue-800">
+	<a
+		href={resolve('/admin/quizzes/[id]/edit', { id: quiz.id })}
+		class="text-blue-600 hover:text-blue-800"
+	>
 		← Back to Quiz Editor
 	</a>
 </div>
@@ -114,7 +116,7 @@
 				<div>
 					<label class="mb-2 block text-sm font-medium text-foreground">Options</label>
 					<div class="space-y-2">
-						{#each options as option, index}
+						{#each options as option, index (option.id)}
 							<div class="flex items-center space-x-2">
 								{#if questionType === 'mcq_single'}
 									<input
@@ -288,7 +290,7 @@
 
 	<div class="flex justify-end space-x-3">
 		<a
-			href="/admin/quizzes/{quiz.id}/edit"
+			href={resolve('/admin/quizzes/[id]/edit', { id: quiz.id })}
 			class="rounded-md bg-muted px-4 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted/80"
 		>
 			Cancel

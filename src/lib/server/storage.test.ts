@@ -1,19 +1,17 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtemp, mkdir, writeFile, access, readdir } from 'fs/promises';
+import { mkdtemp, mkdir, writeFile, access } from 'fs/promises';
 import { tmpdir } from 'os';
-import { join, sep } from 'path';
+import { join } from 'path';
 import { rmSync, existsSync } from 'fs';
 
 let tempDir = '';
 
-vi.mock('$env/dynamic/private', () => ({
-	get env() {
-		return {
-			DATA_DIR: tempDir,
-			SESSION_SECRET: 'test-secret',
-			DATABASE_URL: ':memory:'
-		};
-	}
+vi.mock('$app/env/private', () => ({
+	get DATA_DIR() {
+		return tempDir;
+	},
+	SESSION_SECRET: 'test-secret',
+	DATABASE_URL: ':memory:'
 }));
 
 describe('storage cleanup', () => {

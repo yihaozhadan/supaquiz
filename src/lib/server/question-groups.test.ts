@@ -10,7 +10,7 @@ import {
 	reorderQuestions,
 	updateQuestionGroup
 } from './quiz-actions';
-import { MAX_QUESTION_GROUPS_PER_QUIZ } from '$lib/constants';
+import { MAX_QUESTION_GROUPS_PER_QUIZ } from '#lib/constants.ts';
 import { resolveSessionQuestions } from './session-questions';
 
 /**
@@ -19,7 +19,7 @@ import { resolveSessionQuestions } from './session-questions';
  * used by the test env.
  */
 beforeAll(() => {
-	const client = (db as any).$client;
+	const client = db.$client;
 	client.exec(`
 		CREATE TABLE quiz (
 			id text PRIMARY KEY NOT NULL,
