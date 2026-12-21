@@ -176,6 +176,10 @@ export const actions: Actions = {
 				questionIds: questionOrder,
 				answers,
 				score: result.grading.score,
+				correctCount: result.grading.correctCount,
+				// Only weighted quizzes track an auto-graded max score; disabled
+				// quizzes keep the legacy 1-point-per-question total.
+				maxScore: result.scoringEnabled ? result.grading.maxScore : null,
 				// Served count including writing questions; the results page
 				// surfaces them as pending review (previews are never graded).
 				totalQuestions: result.totalQuestions,

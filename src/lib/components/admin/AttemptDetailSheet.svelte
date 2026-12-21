@@ -3,7 +3,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Separator } from '#lib/components/ui/separator/index.ts';
 	import QuestionMedia from '#lib/components/QuestionMedia.svelte';
-	import { Check, X, Clock, Hourglass, User, Mail, Trophy } from '@lucide/svelte';
+	import { Check, X, Clock, Hourglass, User, Mail, Trophy, Percent } from '@lucide/svelte';
 	import {
 		finalPercentage,
 		finalScore,
@@ -38,6 +38,8 @@
 		intakeFormData: unknown;
 		answers: unknown;
 		score: number;
+		correctCount?: number | null;
+		maxScore?: number | null;
 		totalQuestions: number;
 		timeTakenSeconds: number;
 		submittedAt: Date | string;
@@ -189,10 +191,15 @@
 		attempt
 			? finalPercentage({
 					score: attempt.score,
+					maxScore: attempt.maxScore ?? null,
 					totalQuestions: attempt.totalQuestions,
 					writing: attempt.writing ?? undefined
 				})
 			: 0
+	);
+	let correctCount = $derived(attempt ? (attempt.correctCount ?? attempt.score) : 0);
+	let autoQuestionCount = $derived(
+		attempt ? attempt.totalQuestions - (attempt.writing?.totalCount ?? 0) : 0
 	);
 
 	function reviewFor(questionId: string): WritingAnswerReview | null {
@@ -212,7 +219,7 @@
 		{#if attempt}
 			<div class="space-y-6 px-4 pb-6">
 				<!-- Score summary -->
-				<div class="grid grid-cols-3 gap-3">
+				<div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
 					<div class="rounded-lg border border-border bg-muted/40 p-3 text-center">
 						<Trophy class="mx-auto size-4 text-muted-foreground" />
 						<p class="mt-1 text-xs text-muted-foreground">Score</p>
@@ -221,8 +228,16 @@
 						</p>
 					</div>
 					<div class="rounded-lg border border-border bg-muted/40 p-3 text-center">
-						<p class="text-xs text-muted-foreground">Percentage</p>
-						<p class="mt-1 text-lg font-bold text-foreground">{percentage}%</p>
+						<Check class="mx-auto size-4 text-muted-foreground" />
+						<p class="mt-1 text-xs text-muted-foreground">Correct</p>
+						<p class="text-lg font-bold text-foreground">
+							{correctCount}/{autoQuestionCount}
+						</p>
+					</div>
+					<div class="rounded-lg border border-border bg-muted/40 p-3 text-center">
+						<Percent class="mx-auto size-4 text-muted-foreground" />
+						<p class="mt-1 text-xs text-muted-foreground">Percentage</p>
+						<p class="text-lg font-bold text-foreground">{percentage}%</p>
 					</div>
 					<div class="rounded-lg border border-border bg-muted/40 p-3 text-center">
 						<Clock class="mx-auto size-4 text-muted-foreground" />

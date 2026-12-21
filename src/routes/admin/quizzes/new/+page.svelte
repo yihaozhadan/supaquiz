@@ -24,6 +24,7 @@
 	let shuffleQuestions = $state(false);
 	let allowBackNavigation = $state(true);
 	let isVisibleAfterExpiry = $state(true);
+	let scoringEnabled = $state(false);
 	let questionDisplayMode = $state('one_at_a_time');
 	let revealAnswersAfter = $state('immediate');
 	let unlimitedAttempts = $state(false);
@@ -60,6 +61,7 @@
 	<input type="hidden" name="shuffleQuestions" value={shuffleQuestions ? 'on' : ''} />
 	<input type="hidden" name="allowBackNavigation" value={allowBackNavigation ? 'on' : ''} />
 	<input type="hidden" name="isVisibleAfterExpiry" value={isVisibleAfterExpiry ? 'on' : ''} />
+	<input type="hidden" name="scoringEnabled" value={scoringEnabled ? 'on' : ''} />
 	<input type="hidden" name="revealAnswersAfter" value={revealAnswersAfter} />
 	<input type="hidden" name="questionDisplayMode" value={questionDisplayMode} />
 
@@ -236,6 +238,15 @@
 						bind:checked={isVisibleAfterExpiry}
 						disabled={isSubmitting}
 					/>
+				</div>
+				<div class="flex items-center justify-between">
+					<div>
+						<Label for="scoringEnabled">Points Scoring</Label>
+						<p class="text-xs text-muted-foreground">
+							Award each question its configured points instead of counting correct answers
+						</p>
+					</div>
+					<Switch id="scoringEnabled" bind:checked={scoringEnabled} disabled={isSubmitting} />
 				</div>
 			</div>
 		</CardContent>

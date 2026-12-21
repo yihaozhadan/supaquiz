@@ -50,8 +50,56 @@ describe('gradeQuiz', () => {
 		const result = gradeQuiz(questions, { q1: 'a', q2: 'wrong' });
 
 		expect(result.score).toBe(1);
+		expect(result.correctCount).toBe(1);
+		expect(result.maxScore).toBe(2);
 		expect(result.totalQuestions).toBe(2);
 		expect(result.results).toEqual({ q1: true, q2: false });
+	});
+
+	it('uses weighted points and tracks the correct count when scoring is enabled', () => {
+		const questions = [
+			{ id: 'q1', type: 'mcq_single' as const, correctAnswer: 'a', score: 5 },
+			{ id: 'q2', type: 'true_false' as const, correctAnswer: 'true', score: 2 },
+			{ id: 'q3', type: 'mcq_single' as const, correctAnswer: 'b' } // defaults to 1
+		];
+		const result = gradeQuiz(
+			questions,
+			{ q1: 'a', q2: 'wrong', q3: 'b' },
+			{ scoringEnabled: true }
+		);
+
+		expect(result.score).toBe(6); // 5 + 0 + 1
+		expect(result.correctCount).toBe(2);
+		expect(result.maxScore).toBe(8);
+		expect(result.totalQuestions).toBe(3);
+	});
+
+	it('keeps correct-count scoring when scoring is disabled', () => {
+		const questions = [
+			{ id: 'q1', type: 'mcq_single' as const, correctAnswer: 'a', score: 5 },
+			{ id: 'q2', type: 'true_false' as const, correctAnswer: 'true', score: 2 }
+		];
+		const result = gradeQuiz(questions, { q1: 'a', q2: 'wrong' });
+
+		expect(result.score).toBe(1);
+		expect(result.correctCount).toBe(1);
+		expect(result.maxScore).toBe(7);
+	});
+
+	it('awards no partial credit for weighted mcq_multi and ordering', () => {
+		const questions = [
+			{ id: 'q1', type: 'mcq_multi' as const, correctAnswer: ['a', 'b'], score: 4 },
+			{ id: 'q2', type: 'ordering' as const, correctAnswer: ['x', 'y', 'z'], score: 3 }
+		];
+		const result = gradeQuiz(
+			questions,
+			{ q1: ['a'], q2: ['x', 'y', 'z'] },
+			{ scoringEnabled: true }
+		);
+
+		expect(result.score).toBe(3);
+		expect(result.correctCount).toBe(1);
+		expect(result.maxScore).toBe(7);
 	});
 
 	it('reports writing questions as incorrect when they reach auto-grading', () => {

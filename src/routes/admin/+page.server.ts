@@ -34,6 +34,8 @@ export const load: PageServerLoad = async () => {
 			quizTitle: quiz.title,
 			intakeFormData: attempt.intakeFormData,
 			score: attempt.score,
+			correctCount: attempt.correctCount,
+			maxScore: attempt.maxScore,
 			totalQuestions: attempt.totalQuestions,
 			timeTakenSeconds: attempt.timeTakenSeconds,
 			submittedAt: attempt.submittedAt
@@ -57,6 +59,8 @@ export const load: PageServerLoad = async () => {
 			quizTitle: a.quizTitle,
 			participantName,
 			score: a.score,
+			correctCount: a.correctCount,
+			maxScore: a.maxScore,
 			totalQuestions: a.totalQuestions,
 			timeTakenSeconds: a.timeTakenSeconds,
 			submittedAt: a.submittedAt

@@ -35,6 +35,7 @@
 		data.questions.slice((currentPage - 1) * QUESTIONS_PER_PAGE, currentPage * QUESTIONS_PER_PAGE)
 	);
 	let pageItems = $derived(paginationRange(currentPage, pageCount));
+	let autoQuestionCount = $derived(data.attempt.totalQuestions - (data.writing?.totalCount ?? 0));
 
 	function reviewFor(questionId: string) {
 		return data.writingReviews.find((r) => r.questionId === questionId) ?? null;
@@ -120,6 +121,11 @@
 			<p class="text-muted-foreground">
 				You scored {data.finalScore} out of {data.finalTotal}
 			</p>
+			{#if autoQuestionCount > 0}
+				<p class="text-sm text-muted-foreground">
+					Correct answers: {data.attempt.correctCount} of {autoQuestionCount}
+				</p>
+			{/if}
 			{#if data.writing && data.writing.status === 'pending'}
 				<div
 					class="mx-auto flex w-fit items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-sm text-amber-700 dark:text-amber-400"

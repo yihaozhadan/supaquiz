@@ -14,6 +14,10 @@ export interface PreviewAttempt {
 	questionIds: string[];
 	answers: Record<string, unknown>;
 	score: number;
+	/** Number of correct auto-graded answers. */
+	correctCount: number;
+	/** Maximum auto-graded points when weighted scoring is enabled; null otherwise. */
+	maxScore: number | null;
 	totalQuestions: number;
 	timeTakenSeconds: number;
 	submittedAt: Date;

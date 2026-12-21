@@ -36,6 +36,8 @@ export const quiz = sqliteTable('quiz', {
 	})
 		.notNull()
 		.default('immediate'),
+	/** When true, questions are scored by their point values instead of a raw correct count. */
+	scoringEnabled: integer('scoring_enabled', { mode: 'boolean' }).notNull().default(false),
 	intakeFormSchema: text('intake_form_schema', { mode: 'json' }).notNull(),
 	status: text('status', { enum: ['draft', 'scheduled', 'active', 'expired', 'archived'] })
 		.notNull()
@@ -89,6 +91,8 @@ export const question = sqliteTable('question', {
 	correctAnswer: text('correct_answer', { mode: 'json' }).notNull(),
 	explanation: text('explanation'),
 	codeSnippet: text('code_snippet'),
+	/** Points awarded when an auto-graded answer is correct (all-or-nothing). */
+	score: integer('score').notNull().default(1),
 	/** Maximum points a reviewer can assign to a response. Writing questions only. */
 	maxScore: integer('max_score'),
 	orderIndex: integer('order_index').notNull()
@@ -138,7 +142,19 @@ export const attempt = sqliteTable('attempt', {
 	/** The question ids served in this attempt, in the order they were shown. Null for legacy attempts = all quiz questions. */
 	questionIds: text('question_ids', { mode: 'json' }).$type<string[]>(),
 	answers: text('answers', { mode: 'json' }).notNull(),
+	/**
+	 * Auto-graded score: weighted points earned when the quiz has scoring
+	 * enabled, otherwise the number of correct answers. Writing points are
+	 * added on read from review rows.
+	 */
 	score: integer('score').notNull(),
+	/** Number of correct auto-graded answers (null for legacy attempts = use score). */
+	correctCount: integer('correct_count'),
+	/**
+	 * Maximum auto-graded points available for weighted-scoring attempts;
+	 * null when scoring is disabled (then each auto question is worth 1 point).
+	 */
+	maxScore: integer('max_score'),
 	totalQuestions: integer('total_questions').notNull(),
 	timeTakenSeconds: integer('time_taken_seconds').notNull(),
 	submittedAt: integer('submitted_at', { mode: 'timestamp' })

@@ -353,6 +353,7 @@
 			isVisibleAfterExpiry: quiz.isVisibleAfterExpiry ?? true,
 			questionDisplayMode: quiz.questionDisplayMode,
 			revealAnswersAfter: quiz.revealAnswersAfter,
+			scoringEnabled: quiz.scoringEnabled,
 			activateAt: toLocalInputValue(quiz.activateAt),
 			expireAt: toLocalInputValue(quiz.expireAt)
 		};
@@ -379,6 +380,7 @@
 	let isVisibleAfterExpiry = $state(initialForm.isVisibleAfterExpiry);
 	let questionDisplayMode = $state(initialForm.questionDisplayMode);
 	let revealAnswersAfter = $state(initialForm.revealAnswersAfter);
+	let scoringEnabled = $state(initialForm.scoringEnabled);
 	let activateAt = $state(initialForm.activateAt);
 	let expireAt = $state(initialForm.expireAt);
 
@@ -463,6 +465,7 @@
 		mediaUrl: string | null;
 		options: { id: string; text: string; isCorrect: boolean }[];
 		correctAnswer?: string | string[];
+		score?: number;
 		maxScore?: number | null;
 		orderIndex: number;
 		groupId: string | null;
@@ -494,6 +497,7 @@
 					)
 				: [],
 			correctAnswer: q.correctAnswer as string | string[],
+			score: q.score ?? 1,
 			maxScore: q.maxScore ?? null,
 			orderIndex: q.orderIndex,
 			groupId: q.groupId ?? null
@@ -693,6 +697,7 @@
 	<input type="hidden" name="shuffleQuestions" value={shuffleQuestions ? 'on' : ''} />
 	<input type="hidden" name="allowBackNavigation" value={allowBackNavigation ? 'on' : ''} />
 	<input type="hidden" name="isVisibleAfterExpiry" value={isVisibleAfterExpiry ? 'on' : ''} />
+	<input type="hidden" name="scoringEnabled" value={scoringEnabled ? 'on' : ''} />
 
 	<Tabs.Root bind:value={activeTab} class="gap-4">
 		<Tabs.List>
@@ -1342,6 +1347,19 @@
 								name="isVisibleAfterExpiry"
 							/>
 						</div>
+						<div class="flex items-center justify-between">
+							<div>
+								<p class="text-sm font-medium text-foreground">Points Scoring</p>
+								<p class="text-xs text-muted-foreground">
+									Award each question its configured points instead of counting correct answers
+								</p>
+							</div>
+							<Switch
+								bind:checked={scoringEnabled}
+								onCheckedChange={markChanged}
+								name="scoringEnabled"
+							/>
+						</div>
 					</div>
 				</CardContent>
 			</Card>
@@ -1475,6 +1493,12 @@
 				<Badge variant={questionTypeConfig[q.type]?.variant || 'default'}>
 					{questionTypeConfig[q.type]?.label || q.type}
 				</Badge>
+				{#if q.type !== 'writing' && (scoringEnabled || (q.score ?? 1) !== 1)}
+					<Badge variant="outline" class="text-xs">
+						{q.score ?? 1}
+						{(q.score ?? 1) === 1 ? 'pt' : 'pts'}
+					</Badge>
+				{/if}
 				{#if q.mediaUrl}
 					<Badge variant="outline" class="text-xs">Media</Badge>
 				{/if}

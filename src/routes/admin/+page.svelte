@@ -151,7 +151,7 @@
 									</div>
 									<div class="ml-4 shrink-0">
 										<Badge variant="secondary" class="font-mono text-xs">
-											{attempt.score}/{attempt.totalQuestions}
+											{attempt.score}/{attempt.maxScore ?? attempt.totalQuestions}
 										</Badge>
 									</div>
 								</div>

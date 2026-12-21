@@ -24,6 +24,10 @@ import { importQuiz, exportQuiz } from './import-export';
 import { getQuizById } from './quiz-actions';
 import { questionGroup } from './db/schema';
 
+// bun:test's `vi` lacks `mocked()`; install an identity shim so these tests
+// run under both Vitest and Bun's test runner.
+(vi as unknown as Record<string, unknown>).mocked ??= (x: unknown) => x;
+
 vi.mock('./quiz-actions', () => ({
 	getQuizById: vi.fn()
 }));
@@ -78,6 +82,7 @@ describe('Quiz Import/Export', () => {
 				maxParticipants: 10,
 				allowBackNavigation: true,
 				revealAnswersAfter: 'immediate',
+				scoringEnabled: true,
 				intakeFormSchema: [],
 				isPublic: true,
 				status: 'draft',
@@ -92,6 +97,7 @@ describe('Quiz Import/Export', () => {
 						correctAnswer: 'true',
 						explanation: null,
 						codeSnippet: null,
+						score: 5,
 						orderIndex: 0,
 						groupId: 'g1'
 					}
@@ -113,8 +119,10 @@ describe('Quiz Import/Export', () => {
 
 			expect(result?.version).toBe(1);
 			expect(result?.quiz.title).toBe('My Quiz');
+			expect(result?.quiz.scoringEnabled).toBe(true);
 			expect(result?.questions).toHaveLength(1);
 			expect(result?.questions[0].text).toBe('Is this true?');
+			expect(result?.questions[0].score).toBe(5);
 			expect(result?.questions[0].groupName).toBe('Basics');
 			expect(result?.groups).toEqual([
 				{
@@ -158,6 +166,7 @@ describe('Quiz Import/Export', () => {
 					maxParticipants: 10,
 					allowBackNavigation: true,
 					revealAnswersAfter: 'immediate',
+					scoringEnabled: true,
 					intakeFormSchema: [],
 					isPublic: true
 				},
@@ -173,6 +182,7 @@ describe('Quiz Import/Export', () => {
 						correctAnswer: 'A',
 						explanation: null,
 						codeSnippet: null,
+						score: 7,
 						orderIndex: 0
 					}
 				]
@@ -184,8 +194,49 @@ describe('Quiz Import/Export', () => {
 			if (!result.success) return;
 			expect(result.quiz.id).toBe('new-quiz-id');
 			expect(result.warnings).toHaveLength(0);
-			expect(insertedQuizzes[0]).toMatchObject({ title: 'Roundtrip Quiz', status: 'draft' });
-			expect(insertedQuestions[0]).toMatchObject({ quizId: 'new-quiz-id', text: 'Pick one' });
+			expect(insertedQuizzes[0]).toMatchObject({
+				title: 'Roundtrip Quiz',
+				status: 'draft',
+				scoringEnabled: true
+			});
+			expect(insertedQuestions[0]).toMatchObject({
+				quizId: 'new-quiz-id',
+				text: 'Pick one',
+				score: 7
+			});
+		});
+
+		it('defaults scoringEnabled and score for exports predating scoring', async () => {
+			stubDbInsert();
+
+			const exportData = {
+				version: 1,
+				quiz: {
+					title: 'Legacy Export',
+					description: 'Desc',
+					shuffleQuestions: false,
+					allowBackNavigation: true,
+					revealAnswersAfter: 'immediate',
+					intakeFormSchema: [],
+					isPublic: true
+				},
+				questions: [
+					{
+						type: 'true_false',
+						text: 'Legacy question',
+						mediaUrl: null,
+						options: null,
+						correctAnswer: 'true',
+						orderIndex: 0
+					}
+				]
+			};
+
+			const result = await importQuiz(JSON.stringify(exportData));
+
+			expect(result.success).toBe(true);
+			expect(insertedQuizzes[0]).toMatchObject({ scoringEnabled: false });
+			expect(insertedQuestions[0]).toMatchObject({ score: 1 });
 		});
 
 		it('imports ordering questions with their sequence intact', async () => {

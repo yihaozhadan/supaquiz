@@ -50,6 +50,13 @@
       "when": 1797715282095,
       "tag": "0006_writing_questions",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1797807137553,
+      "tag": "0007_scoring",
+      "breakpoints": true
     }
   ]
 }

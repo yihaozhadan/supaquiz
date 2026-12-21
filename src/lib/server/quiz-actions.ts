@@ -291,6 +291,7 @@ export async function createQuiz(formData: FormData) {
 				: data.isVisibleAfterExpiry === undefined
 					? undefined
 					: false,
+		scoringEnabled: data.scoringEnabled === 'on',
 		questionDisplayMode: data.questionDisplayMode || 'one_at_a_time',
 		intakeFormSchema: data.intakeFormSchema ? JSON.parse(data.intakeFormSchema as string) : [],
 		activateAt: data.activateAt ? new Date(data.activateAt as string) : null,
@@ -345,6 +346,7 @@ export async function updateQuiz(formData: FormData) {
 				: data.isVisibleAfterExpiry === undefined
 					? undefined
 					: false,
+		scoringEnabled: data.scoringEnabled === undefined ? undefined : data.scoringEnabled === 'on',
 		questionDisplayMode: data.questionDisplayMode || undefined,
 		intakeFormSchema: data.intakeFormSchema
 			? JSON.parse(data.intakeFormSchema as string)
@@ -425,6 +427,7 @@ export async function duplicateQuiz(id: string) {
 			allowBackNavigation: originalQuiz.allowBackNavigation,
 			questionDisplayMode: originalQuiz.questionDisplayMode,
 			revealAnswersAfter: originalQuiz.revealAnswersAfter,
+			scoringEnabled: originalQuiz.scoringEnabled,
 			isPublic: originalQuiz.isPublic,
 			isVisibleAfterExpiry: originalQuiz.isVisibleAfterExpiry,
 			intakeFormSchema: originalQuiz.intakeFormSchema,
@@ -464,6 +467,7 @@ export async function duplicateQuiz(id: string) {
 			correctAnswer: q.correctAnswer,
 			explanation: q.explanation,
 			codeSnippet: q.codeSnippet,
+			score: q.score ?? 1,
 			maxScore: q.maxScore ?? null,
 			orderIndex: q.orderIndex
 		}));
@@ -526,6 +530,7 @@ export async function createQuestion(formData: FormData) {
 				: undefined,
 		options: data.options ? JSON.parse(data.options as string) : undefined,
 		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined,
+		score: data.score != null && data.score !== '' ? Number(data.score) : undefined,
 		maxScore: data.maxScore != null && data.maxScore !== '' ? Number(data.maxScore) : undefined
 	};
 
@@ -603,6 +608,7 @@ export async function updateQuestion(formData: FormData) {
 				: undefined,
 		options: data.options ? JSON.parse(data.options as string) : undefined,
 		codeSnippet: data.codeSnippet ? (data.codeSnippet as string) : undefined,
+		score: data.score != null && data.score !== '' ? Number(data.score) : undefined,
 		maxScore: data.maxScore != null && data.maxScore !== '' ? Number(data.maxScore) : undefined
 	};
 

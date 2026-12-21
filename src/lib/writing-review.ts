@@ -79,23 +79,29 @@ export function finalScore(attempt: { score: number; writing?: WritingReviewInfo
 }
 
 /**
- * The maximum points available for an attempt: auto-graded questions are
- * worth 1 point each and are counted in `totalQuestions`, while writing
- * questions contribute their configured maximum scores instead.
+ * The maximum points available for an attempt.
+ * - Weighted scoring quizzes store `maxScore`, the sum of auto-graded
+ *   question points; writing questions contribute their configured maximums.
+ * - Legacy / correct-count quizzes have no `maxScore`: auto-graded questions
+ *   are worth 1 point each and are counted in `totalQuestions`, while writing
+ *   questions contribute their configured maximum scores instead.
  */
 export function finalTotal(attempt: {
 	totalQuestions: number;
+	maxScore?: number | null;
 	writing?: WritingReviewInfo | null;
 }): number {
 	const writing = attempt.writing;
-	if (!writing || writing.totalCount === 0) return attempt.totalQuestions;
-	return attempt.totalQuestions - writing.totalCount + writing.maxScore;
+	const writingMax = writing?.totalCount ? writing.maxScore : 0;
+	if (attempt.maxScore != null) return attempt.maxScore + writingMax;
+	return attempt.totalQuestions - (writing?.totalCount ?? 0) + writingMax;
 }
 
 /** Percentage of the final (auto + manual) score, rounded to one decimal. */
 export function finalPercentage(attempt: {
 	score: number;
 	totalQuestions: number;
+	maxScore?: number | null;
 	writing?: WritingReviewInfo | null;
 }): number {
 	const total = finalTotal(attempt);
