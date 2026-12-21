@@ -42,7 +42,7 @@
 				<span
 					class="inline-flex items-center rounded-full border bg-card px-2.5 py-0.5 text-xs font-medium text-muted-foreground"
 				>
-					v0.0.1
+					v0.0.2
 				</span>
 			</div>
 
