@@ -2,8 +2,14 @@ import { mkdir, writeFile, unlink, rmdir, readFile } from 'fs/promises';
 import { join, dirname, sep } from 'path';
 import { DATA_DIR as DATA_DIR_ENV } from '$app/env/private';
 
-const DATA_DIR = DATA_DIR_ENV || './data';
-const UPLOADS_DIR = join(DATA_DIR, 'uploads');
+// Resolved lazily so tests can point DATA_DIR at a temp dir per file.
+function dataDir(): string {
+	return DATA_DIR_ENV || './data';
+}
+
+function uploadsDir(): string {
+	return join(dataDir(), 'uploads');
+}
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 const ALLOWED_MIME_TYPES = [
 	'image/jpeg',
@@ -20,7 +26,7 @@ const ALLOWED_MIME_TYPES = [
 
 export async function ensureUploadDir() {
 	try {
-		await mkdir(UPLOADS_DIR, { recursive: true });
+		await mkdir(uploadsDir(), { recursive: true });
 	} catch {
 		// Directory might already exist
 	}
@@ -49,7 +55,7 @@ export async function saveQuestionMedia(quizId: string, file: File): Promise<str
 	// Generate UUID filename
 	const fileExt = file.name.split('.').pop() || 'bin';
 	const fileName = `${crypto.randomUUID()}.${fileExt}`;
-	const quizDir = join(UPLOADS_DIR, 'quizzes', quizId);
+	const quizDir = join(uploadsDir(), 'quizzes', quizId);
 
 	await mkdir(quizDir, { recursive: true });
 	const filePath = join(quizDir, fileName);
@@ -68,10 +74,10 @@ export async function saveQuestionMedia(quizId: string, file: File): Promise<str
  * reaching the uploads root or a non-empty directory.
  */
 export async function deleteQuestionMedia(mediaUrl: string): Promise<void> {
-	const absolutePath = join(DATA_DIR, mediaUrl);
+	const absolutePath = join(dataDir(), mediaUrl);
 
 	// Safety: ensure the path is inside UPLOADS_DIR
-	const normalizedUploads = join(UPLOADS_DIR);
+	const normalizedUploads = uploadsDir();
 	if (absolutePath !== normalizedUploads && !absolutePath.startsWith(normalizedUploads + sep)) {
 		console.warn(`Invalid mediaUrl path outside UPLOADS_DIR: ${mediaUrl}`);
 		return;
@@ -106,7 +112,7 @@ export async function copyQuestionMedia(
 	oldMediaUrl: string,
 	newQuizId: string
 ): Promise<string | null> {
-	const absoluteOld = join(DATA_DIR, oldMediaUrl);
+	const absoluteOld = join(dataDir(), oldMediaUrl);
 
 	let data: Buffer;
 	try {
@@ -117,7 +123,7 @@ export async function copyQuestionMedia(
 
 	const fileExt = oldMediaUrl.split('.').pop() || 'bin';
 	const fileName = `${crypto.randomUUID()}.${fileExt}`;
-	const quizDir = join(UPLOADS_DIR, 'quizzes', newQuizId);
+	const quizDir = join(uploadsDir(), 'quizzes', newQuizId);
 
 	await mkdir(quizDir, { recursive: true });
 	await writeFile(join(quizDir, fileName), data);
@@ -127,5 +133,5 @@ export async function copyQuestionMedia(
 
 export function getMediaPath(mediaUrl: string): string {
 	// Convert stored URL to absolute path if needed
-	return join(DATA_DIR, mediaUrl);
+	return join(dataDir(), mediaUrl);
 }
