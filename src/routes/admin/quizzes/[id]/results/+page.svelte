@@ -55,6 +55,8 @@
 		intakeFormData: unknown;
 		answers: unknown;
 		score: number;
+		correctCount?: number | null;
+		maxScore?: number | null;
 		totalQuestions: number;
 		timeTakenSeconds: number;
 		submittedAt: Date | string;
@@ -134,6 +136,7 @@
 				...a,
 				percentage: finalPercentage({
 					score: a.score,
+					maxScore: a.maxScore ?? null,
 					totalQuestions: a.totalQuestions,
 					writing: a.writing ?? undefined
 				})
@@ -144,6 +147,7 @@
 		{ id: 'select', header: '', class: 'w-10', headerClass: 'w-10' },
 		{ id: 'participantName', header: 'Participant', sortable: true },
 		{ id: 'score', header: 'Score', sortable: true, class: 'w-24' },
+		{ id: 'correctCount', header: 'Correct', class: 'w-24' },
 		{ id: 'percentage', header: 'Percentage', sortable: true, class: 'w-28' },
 		{ id: 'writing', header: 'Writing', class: 'w-28' },
 		{ id: 'timeTakenSeconds', header: 'Time Taken', sortable: true, class: 'w-28' },
@@ -368,6 +372,11 @@
 			{:else if column.id === 'score'}
 				<span class="font-mono text-sm">
 					{finalScore(attempt)}/{finalTotal(attempt)}
+				</span>
+			{:else if column.id === 'correctCount'}
+				<span class="font-mono text-sm">
+					{attempt.correctCount ?? attempt.score}/{attempt.totalQuestions -
+						(attempt.writing?.totalCount ?? 0)}
 				</span>
 			{:else if column.id === 'percentage'}
 				<Badge variant={scoreVariant(attempt.percentage)}>{attempt.percentage}%</Badge>

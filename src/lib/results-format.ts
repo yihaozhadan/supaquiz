@@ -18,8 +18,12 @@ export interface AttemptSummary {
 	participantEmail: string;
 	intakeFormData: unknown;
 	answers: unknown;
-	/** Auto-graded score (writing answers excluded). */
+	/** Auto-graded score: weighted points when scoring is enabled, else correct count. */
 	score: number;
+	/** Number of correct auto-graded answers; null for legacy attempts. */
+	correctCount?: number | null;
+	/** Maximum auto-graded points when scoring is enabled; null otherwise. */
+	maxScore?: number | null;
 	/** Number of served questions, writing answers included. */
 	totalQuestions: number;
 	timeTakenSeconds: number;
@@ -44,11 +48,12 @@ function reviewStatusLabel(writing: WritingReviewInfo | null): string {
 
 /**
  * Convert an array of attempt summaries to a CSV string.
- * Columns: Participant, Email, Score, Total, Percentage, Writing Score,
- * Writing Max, Review, Time (s), Submitted At.
+ * Columns: Participant, Email, Score, Total, Percentage, Correct,
+ * Writing Score, Writing Max, Review, Time (s), Submitted At.
  *
  * `Score`/`Writing Score` are the auto-graded and manually graded points;
- * the percentage uses both so exports reflect the final standing.
+ * the percentage uses both so exports reflect the final standing. `Correct`
+ * is the number of fully correct auto-graded answers.
  */
 export function attemptsToCsv(attempts: AttemptSummary[]): string {
 	const headers = [
@@ -57,6 +62,7 @@ export function attemptsToCsv(attempts: AttemptSummary[]): string {
 		'Score',
 		'Total',
 		'Percentage',
+		'Correct',
 		'Writing Score',
 		'Writing Max',
 		'Review',
@@ -68,6 +74,7 @@ export function attemptsToCsv(attempts: AttemptSummary[]): string {
 		const writing = a.writing ?? null;
 		const scores = {
 			score: a.score,
+			maxScore: a.maxScore ?? null,
 			totalQuestions: a.totalQuestions,
 			writing: writing ?? undefined
 		};
@@ -77,6 +84,7 @@ export function attemptsToCsv(attempts: AttemptSummary[]): string {
 			finalScore(scores),
 			finalTotal(scores),
 			finalPercentage(scores),
+			a.correctCount ?? a.score,
 			writing?.score ?? 0,
 			writing?.maxScore ?? 0,
 			reviewStatusLabel(writing),
@@ -99,6 +107,8 @@ export function attemptsToJson(attempts: AttemptSummary[]): string {
 		intakeFormData: a.intakeFormData,
 		answers: a.answers,
 		score: a.score,
+		correctCount: a.correctCount ?? null,
+		maxScore: a.maxScore ?? null,
 		totalQuestions: a.totalQuestions,
 		writing: a.writing ?? null,
 		timeTakenSeconds: a.timeTakenSeconds,

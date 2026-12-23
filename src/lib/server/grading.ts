@@ -9,6 +9,8 @@ export interface GradableQuestion {
 	id: string;
 	type: QuestionType;
 	correctAnswer: string | string[];
+	/** Points awarded for a correct answer; defaults to 1 when omitted. */
+	score?: number;
 }
 
 /** True when a question type cannot be auto-graded and needs manual review. */
@@ -20,7 +22,7 @@ export function isWritingType(type: QuestionType): boolean {
  * Grade a single answer against a question's correct answer definition.
  * - mcq_single / true_false: correctAnswer is a single option id/value (string).
  * - mcq_multi: correctAnswer is an array of option ids/values; the given answer
- *   must match the same set exactly.
+ *   must match the same set exactly (all-or-nothing — no partial credit).
  * - ordering: correctAnswer is an array of option ids in the correct sequence;
  *   the given answer must match that sequence exactly (all-or-nothing).
  * - writing: free-text answers are never auto-graded — callers must exclude
@@ -52,8 +54,22 @@ export function gradeAnswer(question: GradableQuestion, answer: unknown): boolea
 	}
 }
 
+export interface GradeQuizOptions {
+	/**
+	 * When true, `score` is the sum of points earned using each question's
+	 * `score` (default 1). When false/omitted, `score` is the correct count —
+	 * preserving the original correct-count behavior.
+	 */
+	scoringEnabled?: boolean;
+}
+
 export interface GradingResult {
+	/** Weighted points earned when scoring is enabled; otherwise the correct count. */
 	score: number;
+	/** Number of correct answers, always tracked alongside the score. */
+	correctCount: number;
+	/** Maximum points available across the auto-graded questions. */
+	maxScore: number;
 	totalQuestions: number;
 	results: Record<string, boolean>;
 }
@@ -66,16 +82,30 @@ export interface GradingResult {
  */
 export function gradeQuiz(
 	questions: GradableQuestion[],
-	answers: Record<string, unknown>
+	answers: Record<string, unknown>,
+	options: GradeQuizOptions = {}
 ): GradingResult {
 	const results: Record<string, boolean> = {};
-	let score = 0;
+	let correctCount = 0;
+	let points = 0;
+	let maxScore = 0;
 
 	for (const question of questions) {
+		const pointsPerQuestion = question.score ?? 1;
+		maxScore += pointsPerQuestion;
 		const isCorrect = gradeAnswer(question, answers[question.id]);
 		results[question.id] = isCorrect;
-		if (isCorrect) score += 1;
+		if (isCorrect) {
+			correctCount += 1;
+			points += pointsPerQuestion;
+		}
 	}
 
-	return { score, totalQuestions: questions.length, results };
+	return {
+		score: options.scoringEnabled ? points : correctCount,
+		correctCount,
+		maxScore,
+		totalQuestions: questions.length,
+		results
+	};
 }

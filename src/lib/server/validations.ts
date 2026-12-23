@@ -19,6 +19,7 @@ export const quizCreateSchema = z.object({
 	allowBackNavigation: z.boolean().default(true),
 	questionDisplayMode: z.enum(['one_at_a_time', 'all_on_one_page']).default('one_at_a_time'),
 	revealAnswersAfter: z.enum(['immediate', 'never']).default('immediate'),
+	scoringEnabled: z.boolean().default(false),
 	intakeFormSchema: z.array(intakeFormFieldSchema).default([]),
 	status: z.enum(['draft', 'scheduled', 'active', 'expired', 'archived']).default('draft'),
 	isPublic: z.boolean().default(true),
@@ -28,7 +29,9 @@ export const quizCreateSchema = z.object({
 });
 
 export const quizUpdateSchema = quizCreateSchema.partial().extend({
-	id: z.uuid()
+	id: z.uuid(),
+	// Override the create default so a partial update omitting the flag keeps it unchanged.
+	scoringEnabled: z.boolean().optional()
 });
 
 export const questionOptionSchema = z.object({
@@ -73,6 +76,8 @@ export const questionCreateSchema = z.object({
 		z.string(), // For true_false; writing stores an empty string
 		z.array(z.string()) // For mcq_multi and ordering
 	]),
+	/** Points awarded when an auto-graded answer is correct (all-or-nothing). */
+	score: z.number().int().min(1).max(1000).default(1),
 	/** Maximum points a reviewer can assign; only meaningful for writing questions. */
 	maxScore: z.number().int().min(1).max(1000).nullable().optional(),
 	explanation: z.string().max(2000).optional(),
@@ -81,7 +86,9 @@ export const questionCreateSchema = z.object({
 });
 
 export const questionUpdateSchema = questionCreateSchema.partial().extend({
-	id: z.uuid()
+	id: z.uuid(),
+	// Override the create default so a partial update omitting the score keeps it unchanged.
+	score: z.number().int().min(1).max(1000).optional()
 });
 
 export const quizStatusToggleSchema = z.object({
@@ -102,6 +109,7 @@ export const quizExportQuestionSchema = z.object({
 	mediaUrl: z.string().max(500).nullable().optional(),
 	options: z.array(questionOptionSchema).nullable().optional(),
 	correctAnswer: z.union([z.string(), z.array(z.string())]),
+	score: z.number().int().min(1).max(1000).default(1),
 	maxScore: z.number().int().min(1).max(1000).nullable().optional(),
 	explanation: z.string().max(2000).nullable().optional(),
 	codeSnippet: z.string().max(10000).nullable().optional(),
@@ -131,6 +139,7 @@ export const quizExportSchema = z.object({
 		allowBackNavigation: z.boolean().default(true),
 		questionDisplayMode: z.enum(['one_at_a_time', 'all_on_one_page']).default('one_at_a_time'),
 		revealAnswersAfter: z.enum(['immediate', 'never']).default('immediate'),
+		scoringEnabled: z.boolean().default(false),
 		intakeFormSchema: z.array(intakeFormFieldSchema).default([]),
 		isPublic: z.boolean().default(true),
 		isVisibleAfterExpiry: z.boolean().default(true)

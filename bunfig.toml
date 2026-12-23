@@ -1,0 +1,12 @@
+[test]
+# These files cannot run under bun:test's single shared module registry:
+# - grading-actions/question-groups need the real better-sqlite3 db, which
+#   crashes Bun 1.3.14 (NAPI panic) and is unreachable behind ./db mocks.
+# - import-export's ./storage mock leaks into storage.test.ts and overrides
+#   copyQuestionMedia for the whole process.
+# They still run under Vitest (`bun run test:unit`).
+pathIgnorePatterns = [
+	"src/lib/server/grading-actions.test.ts",
+	"src/lib/server/question-groups.test.ts",
+	"src/lib/server/import-export.test.ts"
+]

@@ -149,10 +149,13 @@ export async function submitAttempt(input: SubmitAttemptInput) {
 	const gradable: GradableQuestion[] = autoQuestions.map((q) => ({
 		id: q.id,
 		type: q.type,
-		correctAnswer: normalizeCorrectAnswer(q.type, q.correctAnswer)
+		correctAnswer: normalizeCorrectAnswer(q.type, q.correctAnswer),
+		score: q.score ?? 1
 	}));
 
-	const grading = gradeQuiz(gradable, input.answers);
+	const grading = gradeQuiz(gradable, input.answers, {
+		scoringEnabled: quizData.scoringEnabled
+	});
 
 	const inserted = await db
 		.insert(attempt)
@@ -163,6 +166,10 @@ export async function submitAttempt(input: SubmitAttemptInput) {
 			questionIds: input.questionIds,
 			answers: input.answers,
 			score: grading.score,
+			correctCount: grading.correctCount,
+			// Only weighted quizzes store the auto-graded max points; disabled
+			// quizzes keep the legacy 1-point-per-question total.
+			maxScore: quizData.scoringEnabled ? grading.maxScore : null,
 			// The stored total counts every served question, writing ones
 			// included; writing points are added on read from review rows.
 			totalQuestions: questions.length,
@@ -213,13 +220,17 @@ export async function gradePreviewAttempt(
 	const gradable: GradableQuestion[] = autoQuestions.map((q) => ({
 		id: q.id,
 		type: q.type,
-		correctAnswer: normalizeCorrectAnswer(q.type, q.correctAnswer)
+		correctAnswer: normalizeCorrectAnswer(q.type, q.correctAnswer),
+		score: q.score ?? 1
 	}));
 
-	const grading = gradeQuiz(gradable, answers);
+	const grading = gradeQuiz(gradable, answers, {
+		scoringEnabled: quizData.scoringEnabled
+	});
 	return {
 		success: true as const,
 		grading,
+		scoringEnabled: quizData.scoringEnabled,
 		// Served count including writing questions; writing ones need manual
 		// review that a preview cannot exercise, so they surface as pending.
 		totalQuestions: questions.length

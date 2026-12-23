@@ -25,6 +25,7 @@ beforeAll(() => {
 			allow_back_navigation integer DEFAULT true NOT NULL,
 			question_display_mode text DEFAULT 'one_at_a_time' NOT NULL,
 			reveal_answers_after text DEFAULT 'immediate' NOT NULL,
+			scoring_enabled integer DEFAULT false NOT NULL,
 			intake_form_schema text NOT NULL,
 			status text DEFAULT 'draft' NOT NULL,
 			is_public integer DEFAULT true NOT NULL,
@@ -45,6 +46,7 @@ beforeAll(() => {
 			correct_answer text NOT NULL,
 			explanation text,
 			code_snippet text,
+			score integer DEFAULT 1 NOT NULL,
 			max_score integer,
 			order_index integer NOT NULL
 		);
@@ -56,6 +58,8 @@ beforeAll(() => {
 			question_ids text,
 			answers text NOT NULL,
 			score integer NOT NULL,
+			correct_count integer,
+			max_score integer,
 			total_questions integer NOT NULL,
 			time_taken_seconds integer NOT NULL,
 			submitted_at integer NOT NULL

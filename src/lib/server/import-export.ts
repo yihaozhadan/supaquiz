@@ -18,6 +18,8 @@ export interface QuizExportData {
 		allowBackNavigation: boolean;
 		questionDisplayMode: 'one_at_a_time' | 'all_on_one_page';
 		revealAnswersAfter: 'immediate' | 'never';
+		/** Whether attempts are scored by per-question points instead of correct count. */
+		scoringEnabled: boolean;
 		intakeFormSchema: unknown;
 		isPublic: boolean;
 		isVisibleAfterExpiry: boolean;
@@ -30,6 +32,8 @@ export interface QuizExportData {
 		correctAnswer: unknown;
 		explanation: string | null;
 		codeSnippet: string | null;
+		/** Points awarded when an auto-graded answer is correct. */
+		score: number;
 		/** Maximum points for writing questions; null otherwise. */
 		maxScore: number | null;
 		orderIndex: number;
@@ -71,6 +75,7 @@ export async function exportQuiz(id: string): Promise<QuizExportData | null> {
 			allowBackNavigation: quizData.allowBackNavigation,
 			questionDisplayMode: quizData.questionDisplayMode,
 			revealAnswersAfter: quizData.revealAnswersAfter,
+			scoringEnabled: quizData.scoringEnabled ?? false,
 			intakeFormSchema: quizData.intakeFormSchema,
 			isPublic: quizData.isPublic,
 			isVisibleAfterExpiry: quizData.isVisibleAfterExpiry
@@ -83,6 +88,7 @@ export async function exportQuiz(id: string): Promise<QuizExportData | null> {
 			correctAnswer: q.correctAnswer,
 			explanation: q.explanation,
 			codeSnippet: q.codeSnippet,
+			score: q.score ?? 1,
 			maxScore: q.maxScore ?? null,
 			orderIndex: q.orderIndex,
 			groupName: q.groupId ? (groupNameById.get(q.groupId) ?? null) : null
@@ -201,6 +207,7 @@ export async function importQuiz(jsonText: string) {
 				correctAnswer: q.correctAnswer,
 				explanation: q.explanation ?? null,
 				codeSnippet: q.codeSnippet ?? null,
+				score: q.score ?? 1,
 				maxScore: q.maxScore ?? null,
 				orderIndex: q.orderIndex
 			});

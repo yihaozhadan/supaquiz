@@ -1,10 +1,13 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { mkdtemp, mkdir, writeFile, access } from 'fs/promises';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { mkdir, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { rmSync, existsSync } from 'fs';
+import { createTestTempDir, eagerTestTempDir } from '../../test/test-temp-dir';
 
-let tempDir = '';
+// Assigned at module top level: bun:test snapshots the mocked DATA_DIR getter
+// the first time the env module is evaluated, which can happen before hooks.
+let tempDir = eagerTestTempDir();
 
 vi.mock('$app/env/private', () => ({
 	get DATA_DIR() {
@@ -26,13 +29,14 @@ vi.mock('./db', () => ({
 }));
 
 describe('file-actions', () => {
-	beforeEach(async () => {
-		tempDir = await mkdtemp(join(tmpdir(), 'supaquiz-'));
+	// A single temp dir for the whole file: file-actions.ts resolves DATA_DIR
+	// once at module load, and bun:test has no vi.resetModules() to re-import it.
+	beforeAll(async () => {
+		tempDir = await createTestTempDir();
 	});
 
-	afterEach(() => {
+	afterAll(() => {
 		rmSync(tempDir, { recursive: true, force: true });
-		vi.resetModules();
 	});
 
 	describe('deleteFile', () => {
@@ -44,7 +48,7 @@ describe('file-actions', () => {
 
 			await deleteFile('uploads/quizzes/quiz-1/image.png');
 
-			await expect(access(filePath)).rejects.toThrow();
+			expect(existsSync(filePath)).toBe(false);
 			expect(existsSync(join(tempDir, 'uploads', 'quizzes', 'quiz-1'))).toBe(false);
 		});
 
@@ -56,7 +60,7 @@ describe('file-actions', () => {
 
 			await deleteFile('uploads/quizzes/quiz-1/image.png');
 
-			await expect(access(filePath)).rejects.toThrow();
+			expect(existsSync(filePath)).toBe(false);
 			expect(existsSync(join(tempDir, 'uploads', 'quizzes', 'quiz-1'))).toBe(false);
 			expect(existsSync(join(tempDir, 'uploads', 'quizzes'))).toBe(false);
 			expect(existsSync(join(tempDir, 'uploads'))).toBe(true);
@@ -73,8 +77,8 @@ describe('file-actions', () => {
 
 			await deleteFile('uploads/quizzes/quiz-1/image.png');
 
-			await expect(access(targetFile)).rejects.toThrow();
-			await expect(access(siblingFile)).resolves.toBeUndefined();
+			expect(existsSync(targetFile)).toBe(false);
+			expect(existsSync(siblingFile)).toBe(true);
 			expect(existsSync(dir)).toBe(true);
 		});
 

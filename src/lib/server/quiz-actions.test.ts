@@ -1,8 +1,19 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from './db';
 import { quiz, question } from './db/schema';
-import { toggleQuizStatus, createQuestion, normalizeCorrectAnswer } from './quiz-actions';
+import {
+	toggleQuizStatus,
+	createQuestion,
+	updateQuestion,
+	createQuiz,
+	updateQuiz,
+	normalizeCorrectAnswer
+} from './quiz-actions';
 import { MAX_QUESTIONS_PER_QUIZ } from '#lib/constants.ts';
+
+// bun:test's `vi` lacks `mocked()`; install an identity shim so these tests
+// run under both Vitest and Bun's test runner.
+(vi as unknown as Record<string, unknown>).mocked ??= (x: unknown) => x;
 
 type QuizRow = typeof quiz.$inferSelect;
 type QuestionRow = typeof question.$inferSelect;
@@ -21,7 +32,8 @@ vi.mock('./db', () => ({
 				findMany: vi.fn()
 			},
 			question: {
-				findMany: vi.fn()
+				findMany: vi.fn(),
+				findFirst: vi.fn()
 			},
 			questionGroup: {
 				findFirst: vi.fn(),
@@ -193,6 +205,53 @@ describe('Quiz Constraints', () => {
 			expect(result.success).toBe(true);
 		});
 
+		it('parses a question score and defaults it when omitted', async () => {
+			vi.mocked(db.query.question.findMany).mockResolvedValue([]);
+
+			const valuesMock = vi.fn().mockReturnValue({
+				returning: vi.fn().mockResolvedValue([{ id: '123e4567-e89b-12d3-a456-426614174001' }])
+			});
+			vi.mocked(db.insert).mockReturnValue({ values: valuesMock } as unknown as InsertChain);
+
+			const formData = new FormData();
+			formData.append('quizId', '123e4567-e89b-12d3-a456-426614174000');
+			formData.append('type', 'mcq_single');
+			formData.append('text', 'Weighted question?');
+			formData.append('correctAnswer', JSON.stringify('option1'));
+			formData.append('score', '5');
+			formData.append('orderIndex', '0');
+
+			const result = await createQuestion(formData);
+
+			expect(result.success).toBe(true);
+			expect(valuesMock).toHaveBeenCalledWith(expect.objectContaining({ score: 5 }));
+		});
+
+		it('keeps the stored score when updateQuestion omits it', async () => {
+			const setMock = vi.fn().mockReturnValue({
+				where: vi.fn().mockReturnValue({
+					returning: vi.fn().mockResolvedValue([{ id: '123e4567-e89b-12d3-a456-426614174001' }])
+				})
+			});
+			vi.mocked(db.update).mockReturnValue({ set: setMock } as unknown as UpdateChain);
+			vi.mocked(db.query.question.findFirst).mockResolvedValue({
+				quizId: '123e4567-e89b-12d3-a456-426614174000',
+				mediaUrl: null
+			} as unknown as QuestionRow | undefined);
+
+			const formData = new FormData();
+			formData.append('id', '123e4567-e89b-12d3-a456-426614174001');
+			formData.append('type', 'mcq_single');
+			formData.append('text', 'Updated question?');
+			formData.append('correctAnswer', JSON.stringify('option1'));
+
+			const result = await updateQuestion(formData);
+
+			expect(result.success).toBe(true);
+			const setArg = setMock.mock.calls[0][0] as Record<string, unknown>;
+			expect(setArg.score).toBeUndefined();
+		});
+
 		it(`should reject adding question when ${MAX_QUESTIONS_PER_QUIZ} questions exist`, async () => {
 			const mockQuestions = Array.from({ length: MAX_QUESTIONS_PER_QUIZ }, (_, i) => ({
 				id: `123e4567-e89b-12d3-a456-426614174${String(i).padStart(3, '0')}`,
@@ -215,6 +274,64 @@ describe('Quiz Constraints', () => {
 			expect(result.success).toBe(false);
 			expect(result.error).toBe(`Maximum ${MAX_QUESTIONS_PER_QUIZ} questions per quiz`);
 		});
+	});
+});
+
+describe('Quiz Scoring Settings', () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it('parses scoringEnabled from the create form', async () => {
+		const valuesMock = vi.fn().mockReturnValue({
+			returning: vi.fn().mockResolvedValue([{ id: '123e4567-e89b-12d3-a456-426614174000' }])
+		});
+		vi.mocked(db.insert).mockReturnValue({ values: valuesMock } as unknown as InsertChain);
+
+		const formData = new FormData();
+		formData.append('title', 'Weighted Quiz');
+		formData.append('description', 'Desc');
+		formData.append('scoringEnabled', 'on');
+
+		const result = await createQuiz(formData);
+
+		expect(result.success).toBe(true);
+		expect(valuesMock).toHaveBeenCalledWith(expect.objectContaining({ scoringEnabled: true }));
+	});
+
+	it('updates scoringEnabled to false when unchecked', async () => {
+		const setMock = vi.fn().mockReturnValue({
+			where: vi.fn().mockReturnValue({
+				returning: vi.fn().mockResolvedValue([{ id: '123e4567-e89b-12d3-a456-426614174000' }])
+			})
+		});
+		vi.mocked(db.update).mockReturnValue({ set: setMock } as unknown as UpdateChain);
+
+		const formData = new FormData();
+		formData.append('id', '123e4567-e89b-12d3-a456-426614174000');
+		formData.append('scoringEnabled', '');
+
+		const result = await updateQuiz(formData);
+
+		expect(result.success).toBe(true);
+		expect(setMock.mock.calls[0][0]).toMatchObject({ scoringEnabled: false });
+	});
+
+	it('leaves scoringEnabled unchanged when omitted from a partial update', async () => {
+		const setMock = vi.fn().mockReturnValue({
+			where: vi.fn().mockReturnValue({
+				returning: vi.fn().mockResolvedValue([{ id: '123e4567-e89b-12d3-a456-426614174000' }])
+			})
+		});
+		vi.mocked(db.update).mockReturnValue({ set: setMock } as unknown as UpdateChain);
+
+		const formData = new FormData();
+		formData.append('id', '123e4567-e89b-12d3-a456-426614174000');
+
+		const result = await updateQuiz(formData);
+
+		expect(result.success).toBe(true);
+		expect((setMock.mock.calls[0][0] as Record<string, unknown>).scoringEnabled).toBeUndefined();
 	});
 });
 

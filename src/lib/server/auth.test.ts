@@ -1,6 +1,6 @@
-import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
-import { createSession, verifySession, deleteSession } from './auth';
+import { describe, it, expect, beforeEach, beforeAll, vi, type Mock } from 'vitest';
 import type { Cookies } from '@sveltejs/kit';
+import type * as authModule from './auth';
 
 // Mock jose to avoid crypto issues in test environment
 vi.mock('jose', () => ({
@@ -25,6 +25,17 @@ vi.mock('jose', () => ({
 	jwtVerify: vi.fn()
 }));
 
+// Mock SvelteKit's private env module (unresolvable under bun:test, and this
+// file evaluates before the filesystem test files register their own mock).
+vi.mock('$app/env/private', () => ({
+	ADMIN_USER: 'test-admin',
+	ADMIN_PASS_HASH: 'test-pass-hash',
+	COOKIE_SECURE: 'false',
+	DATA_DIR: './data',
+	DATABASE_URL: ':memory:',
+	SESSION_SECRET: 'test-secret-key-for-testing'
+}));
+
 // Mock the db module to avoid database initialization in tests
 vi.mock('./db', () => ({
 	db: {
@@ -36,11 +47,20 @@ vi.mock('./db', () => ({
 	}
 }));
 
+// `./auth` is imported dynamically inside beforeAll: bun:test links static
+// import graphs before vi.mock calls run, and `$app/env/private` cannot be
+// resolved at link time.
+let auth: typeof authModule;
+
 describe('Session Helpers', () => {
 	let cookies: Cookies;
 	let getCookie: Mock;
 	let setCookie: Mock;
 	let deleteCookie: Mock;
+
+	beforeAll(async () => {
+		auth = await import('./auth');
+	});
 
 	beforeEach(() => {
 		getCookie = vi.fn();
@@ -51,7 +71,7 @@ describe('Session Helpers', () => {
 
 	describe('createSession', () => {
 		it('should create a session cookie with valid JWT', async () => {
-			await createSession('testuser', cookies);
+			await auth.createSession('testuser', cookies);
 
 			expect(setCookie).toHaveBeenCalledWith(
 				'admin_session',
@@ -65,7 +85,7 @@ describe('Session Helpers', () => {
 		});
 
 		it('should set cookie with correct expiry', async () => {
-			await createSession('testuser', cookies);
+			await auth.createSession('testuser', cookies);
 
 			expect(setCookie).toHaveBeenCalledWith(
 				'admin_session',
@@ -81,7 +101,7 @@ describe('Session Helpers', () => {
 		it('should return null when no session cookie exists', async () => {
 			getCookie.mockReturnValue(undefined);
 
-			const result = await verifySession(cookies);
+			const result = await auth.verifySession(cookies);
 
 			expect(result).toBeNull();
 		});
@@ -89,7 +109,7 @@ describe('Session Helpers', () => {
 		it('should return null for invalid token', async () => {
 			getCookie.mockReturnValue('invalid-token');
 
-			const result = await verifySession(cookies);
+			const result = await auth.verifySession(cookies);
 
 			expect(result).toBeNull();
 		});
@@ -97,7 +117,7 @@ describe('Session Helpers', () => {
 		it('should return null for malformed token', async () => {
 			getCookie.mockReturnValue('not-a-jwt');
 
-			const result = await verifySession(cookies);
+			const result = await auth.verifySession(cookies);
 
 			expect(result).toBeNull();
 		});
@@ -105,7 +125,7 @@ describe('Session Helpers', () => {
 
 	describe('deleteSession', () => {
 		it('should delete the session cookie', () => {
-			deleteSession(cookies);
+			auth.deleteSession(cookies);
 
 			expect(deleteCookie).toHaveBeenCalledWith('admin_session', {
 				httpOnly: true,

@@ -34,6 +34,8 @@ function mapAttempt(
 		intakeFormData: parsed.raw,
 		answers: row.answers,
 		score: row.score,
+		correctCount: row.correctCount,
+		maxScore: row.maxScore,
 		totalQuestions: row.totalQuestions,
 		timeTakenSeconds: row.timeTakenSeconds,
 		submittedAt: row.submittedAt,

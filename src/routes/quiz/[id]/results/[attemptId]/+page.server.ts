@@ -146,6 +146,7 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 
 	const attemptScores = {
 		score: attemptData.score,
+		maxScore: attemptData.maxScore ?? null,
 		totalQuestions: attemptData.totalQuestions,
 		writing: writing.status === 'none' ? undefined : writing
 	};
@@ -156,6 +157,9 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 		isPreview,
 		attempt: {
 			score: attemptData.score,
+			// Legacy attempts predate correct_count; their score was the correct count.
+			correctCount: attemptData.correctCount ?? attemptData.score,
+			maxScore: attemptData.maxScore ?? null,
 			totalQuestions: attemptData.totalQuestions,
 			timeTakenSeconds: attemptData.timeTakenSeconds,
 			answers: attemptData.answers as Record<string, unknown>

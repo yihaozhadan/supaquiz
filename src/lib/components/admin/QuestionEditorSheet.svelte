@@ -9,7 +9,7 @@
 	import * as Select from '#lib/components/ui/select/index.ts';
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
-	import { DEFAULT_WRITING_MAX_SCORE } from '#lib/constants.ts';
+	import { DEFAULT_QUESTION_SCORE, DEFAULT_WRITING_MAX_SCORE } from '#lib/constants.ts';
 	import {
 		Plus,
 		Trash2,
@@ -40,6 +40,8 @@
 		mediaUrl?: string | null;
 		options?: Option[];
 		correctAnswer?: string | string[];
+		/** Points awarded when an auto-graded answer is correct. */
+		score?: number;
 		/** Maximum points a reviewer can assign; writing questions only. */
 		maxScore?: number | null;
 		orderIndex?: number;
@@ -70,8 +72,10 @@
 	let codeSnippet = $state('');
 	let options = $state<Option[]>([]);
 	let trueFalseAnswer = $state<'true' | 'false'>('true');
+	/** Points for auto-graded questions; kept as a string for the number input. */
+	let scoreInput = $state(String(DEFAULT_QUESTION_SCORE));
 	/** Max points for writing questions; kept as a string for the number input. */
-	let maxScoreInput = $state('10');
+	let maxScoreInput = $state(String(DEFAULT_WRITING_MAX_SCORE));
 	let mediaUrl = $state<string | null>(null);
 	let mediaFileName = $state<string | null>(null);
 	let mediaFile = $state<File | null>(null);
@@ -146,6 +150,8 @@
 				removeMedia = false;
 				mediaError = null;
 				imageLoadError = false;
+				scoreInput =
+					question.score != null ? String(question.score) : String(DEFAULT_QUESTION_SCORE);
 				if (fileInput) {
 					fileInput.value = '';
 				}
@@ -210,6 +216,7 @@
 			{ id: crypto.randomUUID(), text: '', isCorrect: false }
 		];
 		trueFalseAnswer = 'true';
+		scoreInput = String(DEFAULT_QUESTION_SCORE);
 		maxScoreInput = String(DEFAULT_WRITING_MAX_SCORE);
 		mediaUrl = null;
 		mediaFileName = null;
@@ -702,6 +709,28 @@
 						Writing answers cannot be auto-graded. Participant essays go to the grading queue, where
 						a reviewer awards a score up to the max and optional feedback. Participants see
 						&ldquo;pending review&rdquo; until then.
+					</p>
+				</div>
+			{/if}
+
+			{#if type !== 'writing'}
+				<!-- Points -->
+				<div class="space-y-2">
+					<Label for="question-score">Points</Label>
+					<Input
+						id="question-score"
+						name="score"
+						type="number"
+						min={1}
+						max={1000}
+						step={1}
+						bind:value={scoreInput}
+						class="w-28"
+						required
+					/>
+					<p class="text-xs text-muted-foreground">
+						Points awarded when the answer is fully correct. Multiple choice and ordering questions
+						are scored all-or-nothing — no partial credit.
 					</p>
 				</div>
 			{/if}

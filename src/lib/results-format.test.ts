@@ -18,7 +18,7 @@ function makeAttempt(overrides: Partial<AttemptSummary> = {}): AttemptSummary {
 }
 
 const HEADER =
-	'Participant,Email,Score,Total,Percentage,Writing Score,Writing Max,Review,Time (s),Submitted At';
+	'Participant,Email,Score,Total,Percentage,Correct,Writing Score,Writing Max,Review,Time (s),Submitted At';
 
 describe('results-format', () => {
 	describe('attemptsToCsv', () => {
@@ -70,13 +70,22 @@ describe('results-format', () => {
 			expect(lines[0]).toBe(HEADER);
 			// Final score folds in the graded writing points:
 			// (4 + 7) / (6 - 2 auto + 20 writing max) = 11 / 24 -> 45.8%
-			expect(lines[1]).toContain('11,24,45.8,7,20,pending');
+			expect(lines[1]).toContain('11,24,45.8,4,7,20,pending');
 		});
 
 		it('marks attempts without writing answers as n/a', () => {
 			const csv = attemptsToCsv([makeAttempt()]);
 			const lines = csv.split('\n');
-			expect(lines[1]).toContain('4,5,80,0,0,n/a');
+			expect(lines[1]).toContain('4,5,80,4,0,0,n/a');
+		});
+
+		it('uses weighted max score for the total and percentage', () => {
+			const csv = attemptsToCsv([
+				makeAttempt({ score: 8, correctCount: 1, maxScore: 10, totalQuestions: 2 })
+			]);
+			const lines = csv.split('\n');
+			// 8/10 = 80%, with 1 fully correct answer
+			expect(lines[1]).toContain(',8,10,80,1,0,0,n/a');
 		});
 
 		it('returns only header for empty input', () => {
@@ -122,6 +131,14 @@ describe('results-format', () => {
 				score: 8,
 				maxScore: 10
 			});
+		});
+
+		it('includes correct count and weighted max score', () => {
+			const json = attemptsToJson([
+				makeAttempt({ score: 8, correctCount: 1, maxScore: 10, totalQuestions: 2 })
+			]);
+			const parsed = JSON.parse(json);
+			expect(parsed[0]).toMatchObject({ score: 8, correctCount: 1, maxScore: 10 });
 		});
 
 		it('returns an array for empty input', () => {

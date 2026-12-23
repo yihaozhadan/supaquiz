@@ -7,8 +7,14 @@ import { quiz, question } from './db/schema';
 import { inArray } from 'drizzle-orm';
 import { EXT_TO_MIME, type FileKind } from './mime-types';
 
-const DATA_DIR = DATA_DIR_ENV || './data';
-const UPLOADS_DIR = join(DATA_DIR, 'uploads');
+// Resolved lazily so tests can point DATA_DIR at a temp dir per file.
+function dataDir(): string {
+	return DATA_DIR_ENV || './data';
+}
+
+function uploadsDir(): string {
+	return join(dataDir(), 'uploads');
+}
 
 export interface FileEntry {
 	/** Path relative to DATA_DIR, using POSIX separators (e.g. `uploads/quizzes/<id>/...`). */
@@ -77,7 +83,10 @@ function toPosix(p: string): string {
  * Orphaned = no `question.mediaUrl` references the file's relative path.
  */
 export async function listFiles(): Promise<FileEntry[]> {
-	const [filePaths, questions] = await Promise.all([walk(UPLOADS_DIR), db.select().from(question)]);
+	const [filePaths, questions] = await Promise.all([
+		walk(uploadsDir()),
+		db.select().from(question)
+	]);
 
 	// Build a set of referenced relative paths (POSIX, relative to DATA_DIR).
 	const referenced = new Set<string>();
@@ -90,8 +99,8 @@ export async function listFiles(): Promise<FileEntry[]> {
 
 	const entries: FileEntry[] = [];
 	for (const abs of filePaths) {
-		const relToData = toPosix(relative(DATA_DIR, abs));
-		const relToUploads = toPosix(relative(UPLOADS_DIR, abs));
+		const relToData = toPosix(relative(dataDir(), abs));
+		const relToUploads = toPosix(relative(uploadsDir(), abs));
 		const name = relToUploads.split(posix.sep).pop() ?? relToUploads;
 		const ext = extOf(name);
 		const { mime, kind } = classify(ext);
@@ -158,8 +167,8 @@ export async function getQuizTitlesFor(entries: FileEntry[]): Promise<Map<string
  * Removes empty parent directories after deletion.
  */
 export async function deleteFile(relativePath: string): Promise<void> {
-	const target = join(DATA_DIR, relativePath);
-	const normalizedUploads = join(UPLOADS_DIR);
+	const target = join(dataDir(), relativePath);
+	const normalizedUploads = uploadsDir();
 	const normalizedTarget = join(target); // Normalize to resolve .. and .
 
 	if (
@@ -190,8 +199,8 @@ export async function deleteFile(relativePath: string): Promise<void> {
 
 /** Resolve the absolute path for a raw file request, with traversal protection. */
 export function resolveRawPath(relativePath: string): string | null {
-	const target = join(DATA_DIR, relativePath);
-	const normalizedUploads = join(UPLOADS_DIR);
+	const target = join(dataDir(), relativePath);
+	const normalizedUploads = uploadsDir();
 	const normalizedTarget = join(target); // Normalize to resolve .. and .
 	if (
 		normalizedTarget !== normalizedUploads &&
