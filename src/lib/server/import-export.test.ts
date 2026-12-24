@@ -358,6 +358,112 @@ describe('Quiz Import/Export', () => {
 			expect(insertedQuestions[0].mediaUrl).toBeNull();
 		});
 
+		it('round-trips grouped composite questions via parentIndex', async () => {
+			stubDbInsert();
+
+			const exportData = {
+				version: 1,
+				quiz: {
+					title: 'Composite Quiz',
+					description: 'Desc',
+					shuffleQuestions: false,
+					allowBackNavigation: true,
+					revealAnswersAfter: 'immediate',
+					intakeFormSchema: [],
+					isPublic: true,
+					isVisibleAfterExpiry: true
+				},
+				questions: [
+					{
+						type: 'composite',
+						text: 'Read the passage',
+						mediaUrl: null,
+						options: null,
+						correctAnswer: '',
+						codeSnippet: 'const x = 1;',
+						orderIndex: 0,
+						groupName: 'Reading'
+					},
+					{
+						type: 'mcq_single',
+						text: 'Sub-question one',
+						mediaUrl: null,
+						options: [
+							{ text: 'A', isCorrect: true },
+							{ text: 'B', isCorrect: false }
+						],
+						correctAnswer: 'A',
+						orderIndex: 1,
+						parentIndex: 0
+					}
+				],
+				groups: [
+					{
+						name: 'Reading',
+						pickCount: null,
+						description: 'Passage instructions.',
+						pinDescription: false,
+						orderIndex: 0
+					}
+				]
+			};
+
+			const result = await importQuiz(JSON.stringify(exportData));
+
+			expect(result.success).toBe(true);
+			expect(insertedGroups).toHaveLength(1);
+			expect(insertedQuestions).toHaveLength(2);
+			const [parent, child] = insertedQuestions;
+			expect(parent).toMatchObject({
+				type: 'composite',
+				parentId: null,
+				groupId: insertedGroups[0].id
+			});
+			expect(child).toMatchObject({
+				type: 'mcq_single',
+				parentId: parent.id,
+				groupId: null
+			});
+		});
+
+		it('warns and unlinks sub-questions with an invalid parentIndex', async () => {
+			stubDbInsert();
+
+			const exportData = {
+				version: 1,
+				quiz: {
+					title: 'Bad Composite Quiz',
+					description: 'Desc',
+					shuffleQuestions: false,
+					allowBackNavigation: true,
+					revealAnswersAfter: 'immediate',
+					intakeFormSchema: [],
+					isPublic: true
+				},
+				questions: [
+					{
+						type: 'mcq_single',
+						text: 'Orphaned sub-question',
+						mediaUrl: null,
+						options: [
+							{ text: 'A', isCorrect: true },
+							{ text: 'B', isCorrect: false }
+						],
+						correctAnswer: 'A',
+						orderIndex: 0,
+						parentIndex: 5
+					}
+				]
+			};
+
+			const result = await importQuiz(JSON.stringify(exportData));
+
+			expect(result.success).toBe(true);
+			if (!result.success) return;
+			expect(insertedQuestions[0].parentId).toBeNull();
+			expect(result.warnings.some((w) => w.includes('composite parent'))).toBe(true);
+		});
+
 		it('recreates groups and re-links questions by group name', async () => {
 			stubDbInsert();
 

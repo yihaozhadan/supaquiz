@@ -62,7 +62,14 @@ export const questionGroupUpdateSchema = z.object({
 export const questionCreateSchema = z.object({
 	quizId: z.uuid(),
 	groupId: z.uuid().nullable().optional(),
-	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'writing', 'ordering']),
+	/**
+	 * For sub-questions: id of the parent `composite` question. Composite
+	 * parents may be grouped as a single unit, but cannot themselves be
+	 * sub-questions (enforced in the server actions, which also force
+	 * sub-question groupId to null).
+	 */
+	parentId: z.uuid().nullable().optional(),
+	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'writing', 'ordering', 'composite']),
 	text: z.string().min(1).max(2000),
 	mediaUrl: z
 		.string()
@@ -104,11 +111,16 @@ export const writingGradeSchema = z.object({
 });
 
 export const quizExportQuestionSchema = z.object({
-	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'writing', 'ordering']),
+	type: z.enum(['mcq_single', 'mcq_multi', 'true_false', 'writing', 'ordering', 'composite']),
 	text: z.string().min(1).max(2000),
 	mediaUrl: z.string().max(500).nullable().optional(),
 	options: z.array(questionOptionSchema).nullable().optional(),
 	correctAnswer: z.union([z.string(), z.array(z.string())]),
+	/**
+	 * For sub-questions: index into the exported `questions` array of the
+	 * parent `composite` question. Null/absent for standalone questions.
+	 */
+	parentIndex: z.number().int().min(0).nullable().optional(),
 	score: z.number().int().min(1).max(1000).default(1),
 	maxScore: z.number().int().min(1).max(1000).nullable().optional(),
 	explanation: z.string().max(2000).nullable().optional(),

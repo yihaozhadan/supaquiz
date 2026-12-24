@@ -12,6 +12,7 @@
 	import { Input } from '#lib/components/ui/input/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import QuestionMedia from '#lib/components/QuestionMedia.svelte';
+	import { buildCompositeBlocks } from '#lib/question-selection.ts';
 	import { Clock, Eye, FileQuestion, Lock, Loader2, ShieldAlert } from '@lucide/svelte';
 	import type { ActionData, PageData } from './$types';
 
@@ -61,6 +62,20 @@
 		}
 		return question.correctAnswer === option.id;
 	}
+
+	// View-only mode lists every question; composite parents become a shared
+	// context card and their sub-questions keep answering independently.
+	const viewBlocks = $derived(
+		buildCompositeBlocks(
+			data.questions.filter((q) => q.type !== 'composite'),
+			data.questions.filter((q) => q.type === 'composite')
+		)
+	);
+	const viewNumberById = $derived(
+		new Map(
+			data.questions.filter((q) => q.type !== 'composite').map((q, i) => [q.id, i + 1] as const)
+		)
+	);
 </script>
 
 <svelte:head>
@@ -169,99 +184,26 @@
 				</CardContent>
 			</Card>
 
-			{#each data.questions as question, index (question.id)}
-				<Card>
-					<CardHeader>
-						<CardTitle class="text-lg">Question {index + 1}</CardTitle>
-						<CardDescription>{question.text}</CardDescription>
-					</CardHeader>
-					<CardContent class="space-y-4">
-						<QuestionMedia mediaUrl={question.mediaUrl} />
-
-						{#if question.codeSnippet}
-							<pre class="overflow-x-auto rounded-md bg-muted p-3 text-sm"><code
-									>{question.codeSnippet}</code
-								></pre>
-						{/if}
-
-						{#if question.type === 'writing'}
-							<div class="space-y-2">
-								<Label>Answer</Label>
-								<p class="rounded-md border p-3 text-sm text-muted-foreground">
-									Writing answers are graded manually, so no correct answer is published.
-								</p>
-							</div>
-						{:else if question.type === 'true_false'}
-							<div class="space-y-2">
-								{#each trueFalseOptions as option (option.id)}
-									<label
-										class="flex items-center gap-3 rounded-md border p-3 {isCorrectOption(
-											question,
-											option
-										)
-											? 'border-green-500 bg-green-500/10'
-											: 'border-border'}"
-									>
-										<input
-											type="radio"
-											checked={isCorrectOption(question, option)}
-											disabled
-											class="h-4 w-4"
-										/>
-										<span>{option.text}</span>
-									</label>
-								{/each}
-							</div>
-						{:else if question.type === 'ordering' && question.options}
-							<div class="space-y-2">
-								<Label>Correct order</Label>
-								<ol class="space-y-2">
-									{#each Array.isArray(question.correctAnswer) ? question.correctAnswer : [] as optionId, index (optionId)}
-										{const option = $derived(question.options?.find((o) => o.id === optionId))}
-										<li
-											class="flex items-center gap-3 rounded-md border border-green-500 bg-green-500/10 p-3"
-										>
-											<span
-												class="flex size-6 shrink-0 items-center justify-center rounded-full bg-green-500/15 text-xs font-semibold text-green-700 dark:text-green-300"
-											>
-												{index + 1}
-											</span>
-											<span>{option?.text ?? optionId}</span>
-										</li>
-									{/each}
-								</ol>
-							</div>
-						{:else if question.options}
-							<div class="space-y-2">
-								{#each question.options as option (option.id)}
-									<label
-										class="flex items-center gap-3 rounded-md border p-3 {isCorrectOption(
-											question,
-											option
-										)
-											? 'border-green-500 bg-green-500/10'
-											: 'border-border'}"
-									>
-										<input
-											type={question.type === 'mcq_multi' ? 'checkbox' : 'radio'}
-											checked={isCorrectOption(question, option)}
-											disabled
-											class="h-4 w-4"
-										/>
-										<span>{option.text}</span>
-									</label>
-								{/each}
-							</div>
-						{/if}
-
-						{#if question.explanation}
-							<div class="text-sm text-muted-foreground">
-								<strong>Explanation:</strong>
-								{question.explanation}
-							</div>
-						{/if}
-					</CardContent>
-				</Card>
+			{#each viewBlocks as block (block.id)}
+				{#if block.isComposite && block.context}
+					<Card class="border-dashed">
+						<CardHeader>
+							<CardTitle class="text-base text-muted-foreground">Shared context</CardTitle>
+							<CardDescription>{block.context.text}</CardDescription>
+						</CardHeader>
+						<CardContent class="space-y-4">
+							<QuestionMedia mediaUrl={block.context.mediaUrl} />
+							{#if block.context.codeSnippet}
+								<pre class="overflow-x-auto rounded-md bg-muted p-3 text-sm"><code
+										>{block.context.codeSnippet}</code
+									></pre>
+							{/if}
+						</CardContent>
+					</Card>
+				{/if}
+				{#each block.questions as question (question.id)}
+					{@render questionCard(question, viewNumberById.get(question.id) ?? 0)}
+				{/each}
 			{/each}
 		</div>
 	{:else}
@@ -339,3 +281,98 @@
 		</Card>
 	{/if}
 </div>
+
+{#snippet questionCard(question: (typeof data.questions)[number], number: number)}
+	<Card>
+		<CardHeader>
+			<CardTitle class="text-lg">Question {number}</CardTitle>
+			<CardDescription>{question.text}</CardDescription>
+		</CardHeader>
+		<CardContent class="space-y-4">
+			<QuestionMedia mediaUrl={question.mediaUrl} />
+
+			{#if question.codeSnippet}
+				<pre class="overflow-x-auto rounded-md bg-muted p-3 text-sm"><code
+						>{question.codeSnippet}</code
+					></pre>
+			{/if}
+
+			{#if question.type === 'writing'}
+				<div class="space-y-2">
+					<Label>Answer</Label>
+					<p class="rounded-md border p-3 text-sm text-muted-foreground">
+						Writing answers are graded manually, so no correct answer is published.
+					</p>
+				</div>
+			{:else if question.type === 'true_false'}
+				<div class="space-y-2">
+					{#each trueFalseOptions as option (option.id)}
+						<label
+							class="flex items-center gap-3 rounded-md border p-3 {isCorrectOption(
+								question,
+								option
+							)
+								? 'border-green-500 bg-green-500/10'
+								: 'border-border'}"
+						>
+							<input
+								type="radio"
+								checked={isCorrectOption(question, option)}
+								disabled
+								class="h-4 w-4"
+							/>
+							<span>{option.text}</span>
+						</label>
+					{/each}
+				</div>
+			{:else if question.type === 'ordering' && question.options}
+				<div class="space-y-2">
+					<Label>Correct order</Label>
+					<ol class="space-y-2">
+						{#each Array.isArray(question.correctAnswer) ? question.correctAnswer : [] as optionId, index (optionId)}
+							{const option = $derived(question.options?.find((o) => o.id === optionId))}
+							<li
+								class="flex items-center gap-3 rounded-md border border-green-500 bg-green-500/10 p-3"
+							>
+								<span
+									class="flex size-6 shrink-0 items-center justify-center rounded-full bg-green-500/15 text-xs font-semibold text-green-700 dark:text-green-300"
+								>
+									{index + 1}
+								</span>
+								<span>{option?.text ?? optionId}</span>
+							</li>
+						{/each}
+					</ol>
+				</div>
+			{:else if question.options}
+				<div class="space-y-2">
+					{#each question.options as option (option.id)}
+						<label
+							class="flex items-center gap-3 rounded-md border p-3 {isCorrectOption(
+								question,
+								option
+							)
+								? 'border-green-500 bg-green-500/10'
+								: 'border-border'}"
+						>
+							<input
+								type={question.type === 'mcq_multi' ? 'checkbox' : 'radio'}
+								checked={isCorrectOption(question, option)}
+								disabled
+								class="h-4 w-4"
+							/>
+							<span>{option.text}</span>
+						</label>
+					{/each}
+				</div>
+			{/if}
+
+			{#if question.explanation}
+				<div class="text-sm text-muted-foreground">
+					<strong>Explanation:</strong>
+					{question.explanation}
+				</div>
+			{/if}
+		</CardContent>
+	</Card>
+{/snippet}

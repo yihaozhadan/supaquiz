@@ -76,7 +76,7 @@ export const actions: Actions = {
 	reorderQuestions: async ({ request }) => {
 		const formData = await request.formData();
 		const quizId = formData.get('quizId') as string;
-		let items: { id: string; groupId: string | null }[];
+		let items: { id: string; groupId: string | null; parentId?: string | null }[];
 		try {
 			items = JSON.parse(String(formData.get('items') ?? '[]'));
 		} catch {

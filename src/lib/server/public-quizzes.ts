@@ -2,6 +2,7 @@ import {
 	and,
 	asc,
 	count,
+	countDistinct,
 	desc,
 	eq,
 	gt,
@@ -9,6 +10,7 @@ import {
 	isNotNull,
 	isNull,
 	lte,
+	ne,
 	or,
 	sql,
 	type SQL
@@ -49,6 +51,55 @@ interface QuizGroupSampling {
 }
 
 /**
+ * Composite parents with no sub-questions serve nothing, so they must not
+ * count as serving units. Returns quizId -> (groupId|null) -> empty count so
+ * grouped composites are discounted from the right sampling bucket.
+ */
+async function fetchEmptyCompositeCounts(
+	quizIds: string[]
+): Promise<Map<string, Map<string | null, number>>> {
+	const result = new Map<string, Map<string | null, number>>();
+	if (quizIds.length === 0) return result;
+
+	const [compositeRows, parentRows] = await Promise.all([
+		db
+			.select({
+				id: question.id,
+				quizId: question.quizId,
+				groupId: question.groupId
+			})
+			.from(question)
+			.where(
+				and(
+					inArray(question.quizId, quizIds),
+					eq(question.type, 'composite'),
+					isNull(question.parentId)
+				)
+			),
+		db
+			.select({ quizId: question.quizId, parentId: question.parentId })
+			.from(question)
+			.where(and(inArray(question.quizId, quizIds), isNotNull(question.parentId)))
+			.groupBy(question.quizId, question.parentId)
+	]);
+
+	const parentsWithChildren = new Set(parentRows.map((r) => `${r.quizId}:${r.parentId ?? ''}`));
+	for (const row of compositeRows) {
+		if (parentsWithChildren.has(`${row.quizId}:${row.id}`)) continue;
+		let byGroup = result.get(row.quizId);
+		if (!byGroup) result.set(row.quizId, (byGroup = new Map()));
+		byGroup.set(row.groupId, (byGroup.get(row.groupId) ?? 0) + 1);
+	}
+	return result;
+}
+
+function emptyCompositeTotal(counts: Map<string, Map<string | null, number>>, quizId: string) {
+	let total = 0;
+	for (const count of counts.get(quizId)?.values() ?? []) total += count;
+	return total;
+}
+
+/**
  * Per-quiz group sampling info used to compute how many questions an attempt
  * actually serves (ungrouped + per-group picks). Quizzes with no groups at
  * all are absent from the returned map — their whole pool counts as served.
@@ -57,11 +108,13 @@ async function fetchGroupSampling(quizIds: string[]): Promise<Map<string, QuizGr
 	const result = new Map<string, QuizGroupSampling>();
 	if (quizIds.length === 0) return result;
 
-	const [groupCounts, groupRows] = await Promise.all([
+	const [groupCounts, groupRows, emptyComposites] = await Promise.all([
 		db
 			.select({ quizId: question.quizId, groupId: question.groupId, count: count() })
 			.from(question)
-			.where(inArray(question.quizId, quizIds))
+			// Sub-questions are not serving units: they always ride along with
+			// their composite parent, which is counted once via its own row.
+			.where(and(inArray(question.quizId, quizIds), isNull(question.parentId)))
 			.groupBy(question.quizId, question.groupId),
 		db
 			.select({
@@ -70,7 +123,8 @@ async function fetchGroupSampling(quizIds: string[]): Promise<Map<string, QuizGr
 				pickCount: questionGroup.pickCount
 			})
 			.from(questionGroup)
-			.where(inArray(questionGroup.quizId, quizIds))
+			.where(inArray(questionGroup.quizId, quizIds)),
+		fetchEmptyCompositeCounts(quizIds)
 	]);
 
 	const picksByQuiz = new Map<string, Map<string, number | null>>();
@@ -83,11 +137,17 @@ async function fetchGroupSampling(quizIds: string[]): Promise<Map<string, QuizGr
 	for (const row of groupCounts) {
 		let entry = result.get(row.quizId);
 		if (!entry) result.set(row.quizId, (entry = { ungroupedCount: 0, groups: [] }));
+		// Empty composites serve nothing; discount them from the group bucket
+		// they were assigned to (ungrouped when groupId is null/unknown).
+		const servedCount = Math.max(
+			0,
+			row.count - (emptyComposites.get(row.quizId)?.get(row.groupId) ?? 0)
+		);
 		const picks = picksByQuiz.get(row.quizId);
 		if (row.groupId == null || !picks?.has(row.groupId)) {
-			entry.ungroupedCount += row.count;
+			entry.ungroupedCount += servedCount;
 		} else {
-			entry.groups.push({ size: row.count, pickCount: picks.get(row.groupId) ?? null });
+			entry.groups.push({ size: servedCount, pickCount: picks.get(row.groupId) ?? null });
 		}
 	}
 	return result;
@@ -173,25 +233,32 @@ export async function getPublicQuizzes(limit?: number): Promise<PublicQuizSummar
 
 	const quizIds = quizzes.map((q) => q.id);
 
-	const [questionCounts, attemptCounts, groupSampling] = await Promise.all([
+	const [questionCounts, attemptCounts, groupSampling, emptyComposites] = await Promise.all([
 		db
 			.select({ quizId: question.quizId, count: count() })
 			.from(question)
-			.where(inArray(question.quizId, quizIds))
+			.where(and(inArray(question.quizId, quizIds), isNull(question.parentId)))
 			.groupBy(question.quizId),
 		db
 			.select({ quizId: attempt.quizId, count: count() })
 			.from(attempt)
 			.where(inArray(attempt.quizId, quizIds))
 			.groupBy(attempt.quizId),
-		fetchGroupSampling(quizIds)
+		fetchGroupSampling(quizIds),
+		fetchEmptyCompositeCounts(quizIds)
 	]);
 
 	const questionCountMap = new Map(questionCounts.map((qc) => [qc.quizId, qc.count]));
 	const attemptCountMap = new Map(attemptCounts.map((ac) => [ac.quizId, ac.count]));
 
-	return quizzes.map((q) =>
-		buildSummary({
+	return quizzes.map((q) => {
+		// The raw count includes composite parents; drop the ones with no
+		// sub-questions since they serve nothing.
+		const poolCount = Math.max(
+			0,
+			(questionCountMap.get(q.id) ?? 0) - emptyCompositeTotal(emptyComposites, q.id)
+		);
+		return buildSummary({
 			id: q.id,
 			title: q.title,
 			description: q.description,
@@ -201,15 +268,11 @@ export async function getPublicQuizzes(limit?: number): Promise<PublicQuizSummar
 			activateAt: q.activateAt,
 			expireAt: q.expireAt,
 			createdAt: q.createdAt,
-			questionCount: resolveServedCount(
-				groupSampling.get(q.id),
-				questionCountMap.get(q.id) ?? 0,
-				q.questionsPerAttempt
-			),
+			questionCount: resolveServedCount(groupSampling.get(q.id), poolCount, q.questionsPerAttempt),
 			questionsPerAttempt: q.questionsPerAttempt,
 			attemptCount: attemptCountMap.get(q.id) ?? 0
-		})
-	);
+		});
+	});
 }
 
 /**
@@ -249,10 +312,23 @@ export async function getPublicQuizzesPaged(options: {
 		);
 	}
 
+	// Serving units: standalone questions plus composite parents that actually
+	// have sub-questions (a composite counts once; its children ride along).
 	const questionCountSubquery = db.$with('question_counts').as(
 		db
 			.select({ quizId: question.quizId, questionCount: count().as('questionCount') })
 			.from(question)
+			.where(and(isNull(question.parentId), ne(question.type, 'composite')))
+			.groupBy(question.quizId)
+	);
+	const compositeCountSubquery = db.$with('composite_counts').as(
+		db
+			.select({
+				quizId: question.quizId,
+				compositeCount: countDistinct(question.parentId).as('compositeCount')
+			})
+			.from(question)
+			.where(isNotNull(question.parentId))
 			.groupBy(question.quizId)
 	);
 
@@ -283,7 +359,7 @@ export async function getPublicQuizzesPaged(options: {
 	}
 
 	const rows = await db
-		.with(questionCountSubquery, attemptCountSubquery)
+		.with(questionCountSubquery, attemptCountSubquery, compositeCountSubquery)
 		.select({
 			id: quiz.id,
 			title: quiz.title,
@@ -295,13 +371,15 @@ export async function getPublicQuizzesPaged(options: {
 			expireAt: quiz.expireAt,
 			createdAt: quiz.createdAt,
 			questionsPerAttempt: quiz.questionsPerAttempt,
-			questionCount: sql<number>`coalesce(${questionCountSubquery.questionCount}, 0)`.mapWith(
-				Number
-			),
+			questionCount:
+				sql<number>`coalesce(${questionCountSubquery.questionCount}, 0) + coalesce(${compositeCountSubquery.compositeCount}, 0)`.mapWith(
+					Number
+				),
 			attemptCount: sql<number>`coalesce(${attemptCountSubquery.attemptCount}, 0)`.mapWith(Number)
 		})
 		.from(quiz)
 		.leftJoin(questionCountSubquery, eq(quiz.id, questionCountSubquery.quizId))
+		.leftJoin(compositeCountSubquery, eq(quiz.id, compositeCountSubquery.quizId))
 		.leftJoin(attemptCountSubquery, eq(quiz.id, attemptCountSubquery.quizId))
 		.where(and(...filters))
 		.orderBy(...orderBy)

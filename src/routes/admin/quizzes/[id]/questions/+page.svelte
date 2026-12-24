@@ -11,7 +11,10 @@
 
 	const quiz = $derived(data.quiz);
 	let questionType = $state('mcq_single');
+	let parentId = $state('');
 	let options = $state([{ id: crypto.randomUUID(), text: '', isCorrect: false }]);
+
+	const compositeParents = $derived(quiz.questions.filter((q) => q.type === 'composite'));
 
 	function addOption() {
 		options = [...options, { id: crypto.randomUUID(), text: '', isCorrect: false }];
@@ -68,10 +71,11 @@
 					<option value="true_false">True/False</option>
 					<option value="writing">Writing (Essay)</option>
 					<option value="ordering">Ordering</option>
+					<option value="composite">Composite (shared context)</option>
 				</select>
 			</div>
 
-			{#if quiz.groups?.length}
+			{#if quiz.groups?.length && (questionType === 'composite' || !parentId)}
 				<div>
 					<label for="groupId" class="block text-sm font-medium text-foreground">
 						Group (optional)
@@ -89,8 +93,40 @@
 				</div>
 			{/if}
 
+			{#if questionType !== 'composite' && compositeParents.length > 0}
+				<div>
+					<label for="parentId" class="block text-sm font-medium text-foreground">
+						Composite parent (optional)
+					</label>
+					<select
+						bind:value={parentId}
+						name="parentId"
+						id="parentId"
+						class="mt-1 block w-full rounded-md border border-border bg-background px-3 py-2 text-foreground shadow-sm focus:border-ring focus:ring-2 focus:ring-ring focus:outline-none sm:text-sm"
+					>
+						<option value="">Standalone question</option>
+						{#each compositeParents as parent (parent.id)}
+							<option value={parent.id}>
+								{parent.text.length > 60 ? parent.text.slice(0, 60) + '…' : parent.text}
+							</option>
+						{/each}
+					</select>
+					<p class="mt-1 text-xs text-muted-foreground">
+						Sub-questions are served with their composite's shared context.
+					</p>
+				</div>
+			{/if}
+			{#if questionType === 'composite'}
+				<p class="rounded-md bg-muted px-3 py-2 text-xs text-muted-foreground">
+					Composite context block — shared passage shown above its sub-questions. It has no answer
+					of its own.
+				</p>
+			{/if}
+
 			<div>
-				<label for="text" class="block text-sm font-medium text-foreground">Question Text</label>
+				<label for="text" class="block text-sm font-medium text-foreground">
+					{questionType === 'composite' ? 'Context Text' : 'Question Text'}
+				</label>
 				<textarea
 					name="text"
 					id="text"

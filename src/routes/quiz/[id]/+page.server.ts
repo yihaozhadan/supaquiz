@@ -17,7 +17,7 @@ import {
 	markPasswordVerified
 } from '#lib/server/quiz-session.ts';
 import { verifySession } from '#lib/server/auth.ts';
-import { selectQuestionOrder } from '#lib/question-selection.ts';
+import { selectQuestionOrder, servedUnitCount } from '#lib/question-selection.ts';
 import { saveSessionQuestions } from '#lib/server/session-questions.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -39,19 +39,24 @@ async function loadQuizMeta(id: string) {
 	const questions = await db.query.question.findMany({
 		where: eq(question.quizId, id),
 		orderBy: [question.orderIndex],
-		columns: { id: true, groupId: true }
+		columns: { id: true, groupId: true, parentId: true, type: true }
 	});
 	const groups = await db.query.questionGroup.findMany({
 		where: eq(questionGroup.quizId, id),
 		orderBy: [asc(questionGroup.orderIndex)]
 	});
 	// The served count is deterministic even though sampling is random.
-	const servedCount = selectQuestionOrder(questions, {
+	// Counts are in serving units: a composite question counts once, its
+	// sub-questions ride along with it.
+	const servedCount = servedUnitCount(questions, {
 		shuffle: false,
 		subsetSize: quizData.questionsPerAttempt,
 		groups
-	}).length;
-	return { ...quizData, questionCount: questions.length, servedCount };
+	});
+	// The pool size in serving units: standalone questions plus composites
+	// that have sub-questions (empty composites serve nothing).
+	const poolCount = servedUnitCount(questions, { shuffle: false });
+	return { ...quizData, questionCount: poolCount, servedCount };
 }
 
 export const load: PageServerLoad = async ({ params, cookies, url }) => {
@@ -82,6 +87,7 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 		explanation: string | null;
 		mediaUrl: string | null;
 		codeSnippet: string | null;
+		parentId: string | null;
 	}[] = [];
 
 	if (viewOnly) {
@@ -101,7 +107,8 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 				correctAnswer: normalized.correctAnswer as string | string[],
 				explanation: normalized.explanation,
 				mediaUrl: normalized.mediaUrl,
-				codeSnippet: normalized.codeSnippet
+				codeSnippet: normalized.codeSnippet,
+				parentId: normalized.parentId ?? null
 			};
 		});
 	}

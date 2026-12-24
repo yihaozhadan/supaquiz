@@ -1,0 +1,1 @@
+ALTER TABLE `question` ADD `parent_id` text;

@@ -28,12 +28,17 @@ for example _Geography_, _Science_, and _History_ — and optionally serve a
      the group's questions.
    - Click **Add Group**.
 4. Assign questions to groups:
-   - **Drag and drop** a question onto a group in the question tree, or
-     drop it at the top / bottom to move it out of a group.
-   - Or use the **Group** dropdown when creating or editing a question.
+   - **Drag and drop** a question or composite onto a group in the question
+     tree, or drop it at the top / bottom to move it out of a group.
+   - Or use the **Group** dropdown when creating or editing a question or
+     composite. Composite sub-questions inherit their parent's group.
 5. Edit a group's name, pick count, description, or pin setting, or delete
    it with the icons on the group header. Deleting a group only
-   **ungroups** its questions — the questions themselves are never deleted.
+   **ungroups** its questions and composites — they are never deleted.
+
+A group member can be a regular question or a
+[composite question](CompositeQuestions.md). A composite counts as **one**
+member for pick counts and sampling, no matter how many sub-questions it has.
 
 A quiz can hold up to **250 groups** (half the 500-question pool cap).
 
@@ -57,7 +62,9 @@ A quiz can hold up to **250 groups** (half the 500-question pool cap).
   group name. Ungrouped questions come first, then groups in their
   configured order; within a section the served order is kept. This
   sectioning applies even when **Shuffle Questions** is on — shuffling
-  then only randomizes the order inside each section.
+  then only randomizes the order inside each section. When a group contains
+  multiple composites, each composite also repeats the group description as a
+  top sticker on its card.
 - The group **description** appears above the section's questions. With
   **Pin to top** enabled, it stays sticky at the top of the viewport while
   the participant scrolls through that group's questions (the group name is

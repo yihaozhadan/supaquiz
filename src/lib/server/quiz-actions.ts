@@ -1,4 +1,4 @@
-import { eq, desc, count, and, inArray, asc } from 'drizzle-orm';
+import { eq, desc, count, and, inArray, asc, isNull } from 'drizzle-orm';
 import { db } from './db';
 import { quiz, question, questionGroup } from './db/schema';
 import {
@@ -28,13 +28,14 @@ function parseCorrectAnswer(type: unknown, raw: string): string | string[] {
 		const parsed = JSON.parse(raw);
 		return Array.isArray(parsed) ? (parsed[0] ?? '') : parsed;
 	}
-	if (type === 'writing') {
+	if (type === 'writing' || type === 'composite') {
 		return '';
 	}
 	return raw;
 }
 
-type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
+type QuestionType =
+	'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering' | 'composite';
 
 /**
  * Tolerate old data where `correct_answer` was double-encoded as a JSON string.
@@ -43,7 +44,7 @@ type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ord
  * have a correct answer and always normalize to an empty string.
  */
 export function normalizeCorrectAnswer(type: string, value: unknown): string | string[] {
-	if (type === 'writing') return '';
+	if (type === 'writing' || type === 'composite') return '';
 	if (value == null) return type === 'mcq_multi' || type === 'ordering' ? [] : '';
 
 	let parsed = value;
@@ -127,7 +128,9 @@ export async function getQuizzes() {
 	const questionCounts = await db
 		.select({ quizId: question.quizId, count: count() })
 		.from(question)
-		.where(inArray(question.quizId, quizIds));
+		// Sub-questions are not pool entries of their own — they serve with
+		// their composite parent.
+		.where(and(inArray(question.quizId, quizIds), isNull(question.parentId)));
 
 	const questionCountMap = new Map(questionCounts.map((qc) => [qc.quizId, qc.count]));
 
@@ -179,6 +182,11 @@ function parseGroupId(raw: unknown): string | null | undefined {
 	return value === '' ? null : value;
 }
 
+/** Same shape as parseGroupId, for the composite parent reference. */
+function parseParentId(raw: unknown): string | null | undefined {
+	return parseGroupId(raw);
+}
+
 /** Trim a group description form field; blank becomes null so it stores as "no description". */
 function normalizeGroupDescription(raw: unknown): string | null {
 	if (typeof raw !== 'string') return null;
@@ -197,6 +205,39 @@ async function validateGroupAssignment(
 	});
 	if (!group || group.quizId !== quizId) return null;
 	return groupId;
+}
+
+/**
+ * Sub-questions must point at a `composite` question in the same quiz that
+ * is not itself a sub-question (no nesting). Returns an error message, or
+ * null when the assignment is valid.
+ */
+async function validateParentAssignment(
+	quizId: string,
+	parentId: string | null | undefined,
+	childType: string | undefined
+): Promise<string | null> {
+	if (parentId == null) return null;
+	if (childType === 'composite') return 'A composite question cannot be a sub-question';
+	const parent = await db.query.question.findFirst({ where: eq(question.id, parentId) });
+	if (
+		!parent ||
+		parent.quizId !== quizId ||
+		parent.type !== 'composite' ||
+		parent.parentId != null
+	) {
+		return 'Invalid composite parent';
+	}
+	return null;
+}
+
+/** Number of sub-questions pointing at a question (0 for non-composites). */
+async function countSubQuestions(parentId: string): Promise<number> {
+	const rows = await db
+		.select({ id: question.id })
+		.from(question)
+		.where(eq(question.parentId, parentId));
+	return rows.length;
 }
 
 export async function createQuestionGroup(formData: FormData) {
@@ -455,11 +496,15 @@ export async function duplicateQuiz(id: string) {
 		originalQuiz.groups.forEach((g, i) => groupIdMap.set(g.id, newGroupIds[i]));
 	}
 
-	// Duplicate questions
+	// Duplicate questions. Ids are pre-generated so sub-question parentId
+	// references can be remapped to the copied parents.
 	if (originalQuiz.questions && originalQuiz.questions.length > 0) {
+		const questionIdMap = new Map(originalQuiz.questions.map((q) => [q.id, crypto.randomUUID()]));
 		const questionValues = originalQuiz.questions.map((q) => ({
+			id: questionIdMap.get(q.id),
 			quizId: newQuiz[0].id,
 			groupId: q.groupId ? (groupIdMap.get(q.groupId) ?? null) : null,
+			parentId: q.parentId ? (questionIdMap.get(q.parentId) ?? null) : null,
 			type: q.type,
 			text: q.text,
 			mediaUrl: q.mediaUrl,
@@ -524,6 +569,7 @@ export async function createQuestion(formData: FormData) {
 		...data,
 		orderIndex: Number(data.orderIndex),
 		groupId: parseGroupId(data.groupId),
+		parentId: parseParentId(data.parentId),
 		mediaUrl:
 			typeof data.mediaUrl === 'string' && data.mediaUrl.trim() !== ''
 				? data.mediaUrl.trim()
@@ -534,10 +580,11 @@ export async function createQuestion(formData: FormData) {
 		maxScore: data.maxScore != null && data.maxScore !== '' ? Number(data.maxScore) : undefined
 	};
 
-	// Handle correctAnswer based on question type; writing questions have none
+	// Handle correctAnswer based on question type; composite contexts and
+	// writing questions have none
 	if (data.correctAnswer) {
 		processedData.correctAnswer = parseCorrectAnswer(data.type, data.correctAnswer as string);
-	} else if (data.type === 'writing') {
+	} else if (data.type === 'writing' || data.type === 'composite') {
 		processedData.correctAnswer = '';
 	}
 
@@ -547,6 +594,23 @@ export async function createQuestion(formData: FormData) {
 		return { success: false, error: 'Invalid data' };
 	}
 
+	// Composite parents carry shared context and may belong to a group so the
+	// whole composite is sampled/rendered as one unit. They cannot themselves
+	// be sub-questions. Sub-questions are never grouped — they are served
+	// with their composite.
+	if (parsed.data.type === 'composite') {
+		parsed.data.parentId = null;
+	} else if (parsed.data.parentId != null) {
+		const parentError = await validateParentAssignment(
+			parsed.data.quizId,
+			parsed.data.parentId,
+			parsed.data.type
+		);
+		if (parentError) {
+			return { success: false, error: parentError };
+		}
+		parsed.data.groupId = null;
+	}
 	if (parsed.data.groupId) {
 		const validGroupId = await validateGroupAssignment(parsed.data.quizId, parsed.data.groupId);
 		if (!validGroupId) {
@@ -602,6 +666,7 @@ export async function updateQuestion(formData: FormData) {
 		...data,
 		orderIndex: data.orderIndex ? Number(data.orderIndex) : undefined,
 		groupId: parseGroupId(data.groupId),
+		parentId: parseParentId(data.parentId),
 		mediaUrl:
 			typeof data.mediaUrl === 'string' && data.mediaUrl.trim() !== ''
 				? data.mediaUrl.trim()
@@ -612,10 +677,11 @@ export async function updateQuestion(formData: FormData) {
 		maxScore: data.maxScore != null && data.maxScore !== '' ? Number(data.maxScore) : undefined
 	};
 
-	// Handle correctAnswer based on question type; writing questions have none
+	// Handle correctAnswer based on question type; composite contexts and
+	// writing questions have none
 	if (data.correctAnswer) {
 		processedData.correctAnswer = parseCorrectAnswer(data.type, data.correctAnswer as string);
-	} else if (data.type === 'writing') {
+	} else if (data.type === 'writing' || data.type === 'composite') {
 		processedData.correctAnswer = '';
 	}
 
@@ -634,8 +700,60 @@ export async function updateQuestion(formData: FormData) {
 	});
 	const previousMediaUrl = previousQuestion?.mediaUrl ?? null;
 
+	// Resolve the effective type/parent after this update: fields omitted
+	// from a partial update keep their stored values.
+	const effectiveType = (updateData.type ?? previousQuestion?.type) as QuestionType | undefined;
+	const effectiveParentId =
+		updateData.parentId !== undefined ? updateData.parentId : (previousQuestion?.parentId ?? null);
+	const effectiveQuizId = quizId ?? previousQuestion?.quizId;
+
+	// Composite parents may be grouped so the whole composite samples as one
+	// unit; they cannot themselves be sub-questions. Sub-questions are never
+	// grouped — they serve with their composite.
+	if (effectiveType === 'composite') {
+		updateData.parentId = null;
+		updateData.correctAnswer = '';
+	} else if (effectiveParentId != null) {
+		const parentError = effectiveQuizId
+			? await validateParentAssignment(effectiveQuizId, effectiveParentId, effectiveType)
+			: 'Invalid composite parent';
+		if (parentError) {
+			return { success: false, error: parentError };
+		}
+		if (updateData.parentId !== undefined || updateData.groupId !== undefined) {
+			updateData.groupId = null;
+		}
+	}
+
+	// A composite parent cannot stop being a composite (or become a sub-
+	// question) while it still has sub-questions.
+	if (
+		previousQuestion?.type === 'composite' &&
+		(effectiveType !== 'composite' || effectiveParentId != null)
+	) {
+		if ((await countSubQuestions(id)) > 0) {
+			return {
+				success: false,
+				error: 'Cannot change a composite question that has sub-questions'
+			};
+		}
+	}
+	// Only composite questions may have sub-questions; block attaching a
+	// parent to a question that already has children.
+	if (effectiveParentId != null && effectiveType !== 'composite') {
+		// effectiveType !== 'composite' is guaranteed here, but a non-composite
+		// with children is corrupt data — still refuse to nest it.
+		if ((await countSubQuestions(id)) > 0) {
+			return { success: false, error: 'Cannot nest composites' };
+		}
+	}
+	// A composite cannot become a sub-question of another composite.
+	if (effectiveType === 'composite' && effectiveParentId != null) {
+		return { success: false, error: 'A composite question cannot be a sub-question' };
+	}
+
 	if (updateData.groupId) {
-		const targetQuizId = quizId ?? previousQuestion?.quizId;
+		const targetQuizId = effectiveQuizId;
 		const validGroupId = targetQuizId
 			? await validateGroupAssignment(targetQuizId, updateData.groupId)
 			: null;
@@ -702,18 +820,24 @@ export async function updateQuestion(formData: FormData) {
 }
 
 export async function deleteQuestion(id: string) {
+	// Foreign keys are not enforced at runtime: deleting a composite parent
+	// must remove its sub-questions explicitly.
+	await db.delete(question).where(eq(question.parentId, id));
 	await db.delete(question).where(eq(question.id, id));
 	return { success: true };
 }
 
 /**
- * Rewrites the flat question order and group assignments in one pass. The
- * incoming list must cover every question in the quiz exactly once; each
- * entry carries the id of the group it now belongs to (null = ungrouped).
+ * Rewrites the flat question order, group assignments, and composite
+ * parent links in one pass. The incoming list must cover every question in
+ * the quiz exactly once; each entry carries the id of the group it now
+ * belongs to (null = ungrouped) and the composite parent it belongs to
+ * (null = standalone). Invalid parent references are cleared rather than
+ * rejected so a single corrupt row cannot block reordering.
  */
 export async function reorderQuestions(
 	quizId: string,
-	items: { id: string; groupId: string | null }[]
+	items: { id: string; groupId: string | null; parentId?: string | null }[]
 ) {
 	const [questions, groups] = await Promise.all([
 		db.query.question.findMany({ where: eq(question.quizId, quizId) }),
@@ -722,6 +846,29 @@ export async function reorderQuestions(
 
 	const validIds = new Set(questions.map((q) => q.id));
 	const validGroupIds = new Set(groups.map((g) => g.id));
+	const questionById = new Map(questions.map((q) => [q.id, q]));
+
+	// A parentId is only honored when it points at a composite question in
+	// the same quiz that is itself not a sub-question; anything else is
+	// normalized to null. When an item omits parentId entirely, the stored
+	// link is kept (still validated) so partial payloads cannot orphan
+	// sub-questions by accident.
+	const resolveParentId = (it: { id: string; parentId?: string | null }) => {
+		const self = questionById.get(it.id);
+		const pid = it.parentId !== undefined ? (it.parentId ?? null) : (self?.parentId ?? null);
+		if (pid == null) return null;
+		const parent = questionById.get(pid);
+		if (
+			!parent ||
+			parent.type !== 'composite' ||
+			parent.parentId != null ||
+			self?.type === 'composite'
+		) {
+			return null;
+		}
+		return pid;
+	};
+
 	if (
 		items.length !== questions.length ||
 		new Set(items.map((it) => it.id)).size !== items.length ||
@@ -733,12 +880,16 @@ export async function reorderQuestions(
 	}
 
 	await Promise.all(
-		items.map((it, index) =>
-			db
+		items.map((it, index) => {
+			const parentId = resolveParentId(it);
+			// Sub-questions are never grouped; composite parents and standalone
+			// questions may carry the group they belong to.
+			const groupId = parentId != null ? null : (it.groupId ?? null);
+			return db
 				.update(question)
-				.set({ orderIndex: index, groupId: it.groupId ?? null })
-				.where(eq(question.id, it.id))
-		)
+				.set({ orderIndex: index, groupId, parentId })
+				.where(eq(question.id, it.id));
+		})
 	);
 	return { success: true };
 }

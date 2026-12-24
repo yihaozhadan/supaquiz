@@ -57,6 +57,13 @@
       "when": 1797807137553,
       "tag": "0007_scoring",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797987146387,
+      "tag": "0008_powerful_killraven",
+      "breakpoints": true
     }
   ]
 }

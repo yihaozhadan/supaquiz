@@ -3,7 +3,13 @@
  * Kept free of DB/IO concerns so it can be unit tested in isolation.
  */
 
-export type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
+export type QuestionType =
+	'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering' | 'composite';
+
+/** True when a question is a composite container (shared context, not answerable). */
+export function isCompositeType(type: QuestionType | string): boolean {
+	return type === 'composite';
+}
 
 export interface GradableQuestion {
 	id: string;
