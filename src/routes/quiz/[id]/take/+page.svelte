@@ -47,17 +47,35 @@
 		};
 	};
 
-	const totalQuestions = $derived(data.questions.length);
-	const currentQuestion = $derived(data.questions[currentIndex]);
+	// Serving blocks: a single question, or a composite (shared context plus
+	// its sub-questions) which is always one step/page item.
+	const blocks = $derived(data.blocks);
+	const totalBlocks = $derived(blocks.length);
+	const currentBlock = $derived(blocks[currentIndex]);
 	const showAllOnOnePage = $derived(data.quiz.questionDisplayMode === 'all_on_one_page');
-	// Group of the current question (one-at-a-time mode), used to render its
-	// description above the question. null when the question is ungrouped or
-	// points at a group that no longer exists.
+	// Group of the current block (one-at-a-time mode), used to render its
+	// description above the block. null when ungrouped or unknown.
 	const currentGroup = $derived(
-		currentQuestion?.groupId
-			? (data.groups.find((g) => g.id === currentQuestion.groupId) ?? null)
-			: null
+		currentBlock?.groupId ? (data.groups.find((g) => g.id === currentBlock.groupId) ?? null) : null
 	);
+	// Served composite blocks per group: when a group has several composites,
+	// each one repeats the group description as a top sticker on the one-page
+	// view so the shared instructions stay visible next to every passage.
+	const compositeCountByGroup = $derived.by(() => {
+		const counts: Record<string, number> = {};
+		for (const block of blocks) {
+			if (block.isComposite && block.groupId) {
+				counts[block.groupId] = (counts[block.groupId] ?? 0) + 1;
+			}
+		}
+		return counts;
+	});
+	function compositeGroupSticker(block: (typeof data.blocks)[number]): SectionGroup | null {
+		if (!showAllOnOnePage || !block.isComposite || !block.groupId) return null;
+		const group = data.groups.find((g) => g.id === block.groupId) ?? null;
+		if (!group?.description || (compositeCountByGroup[block.groupId] ?? 0) < 2) return null;
+		return group;
+	}
 
 	let timeLeft = $state(initialTimeLeft());
 
@@ -75,7 +93,7 @@
 
 	function selectSingleOption(questionId: string, optionId: string) {
 		setSingleAnswer(questionId, optionId);
-		if (showAllOnOnePage || currentIndex >= totalQuestions - 1) return;
+		if (showAllOnOnePage || currentIndex >= totalBlocks - 1) return;
 		if (advanceTimer) clearTimeout(advanceTimer);
 		const fromIndex = currentIndex;
 		advanceTimer = setTimeout(() => {
@@ -184,7 +202,7 @@
 	}
 
 	function goNext() {
-		if (currentIndex < totalQuestions - 1) currentIndex += 1;
+		if (currentIndex < totalBlocks - 1) currentIndex += 1;
 	}
 	function goPrev() {
 		if (currentIndex > 0) currentIndex -= 1;
@@ -371,6 +389,76 @@
 		{/if}
 	{/snippet}
 
+	{#snippet blockCard(
+		block: (typeof data.blocks)[number],
+		number: number,
+		total: number,
+		sticker: SectionGroup | null
+	)}
+		{#if block.isComposite && block.context}
+			<Card>
+				<CardHeader>
+					{#if sticker}
+						<div
+							class="rounded-lg border border-primary/20 bg-primary/5 px-3 py-2"
+							data-testid="composite-group-sticker"
+						>
+							<p class="text-xs font-semibold tracking-wide text-primary uppercase">
+								{sticker.name}
+							</p>
+							<p class="mt-0.5 text-sm leading-snug text-foreground/90">
+								{sticker.description}
+							</p>
+						</div>
+					{/if}
+					<span class="text-sm text-muted-foreground">
+						Question {number} of {total}
+					</span>
+					<CardTitle class="text-lg leading-snug">{block.context.text}</CardTitle>
+				</CardHeader>
+				<CardContent class="space-y-4">
+					<QuestionMedia mediaUrl={block.context.mediaUrl} />
+					{#if block.context.codeSnippet}
+						<pre class="overflow-x-auto rounded-md bg-muted p-4 text-sm"><code
+								>{block.context.codeSnippet}</code
+							></pre>
+					{/if}
+					<div class="space-y-6 border-t border-border pt-4">
+						{#each block.questions as sub, subIndex (sub.id)}
+							<div class="space-y-3">
+								<div>
+									<span class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+										{number}.{subIndex + 1}
+									</span>
+									<p class="mt-0.5 text-base leading-snug font-medium text-foreground">
+										{sub.text}
+									</p>
+								</div>
+								{@render questionBody(sub)}
+							</div>
+						{/each}
+					</div>
+				</CardContent>
+			</Card>
+		{:else}
+			{@render singleCard(block.questions[0], number, total)}
+		{/if}
+	{/snippet}
+
+	{#snippet singleCard(question: (typeof data.questions)[number], number: number, total: number)}
+		<Card>
+			<CardHeader>
+				<span class="text-sm text-muted-foreground">
+					Question {number} of {total}
+				</span>
+				<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
+			</CardHeader>
+			<CardContent class="space-y-4">
+				{@render questionBody(question)}
+			</CardContent>
+		</Card>
+	{/snippet}
+
 	{#snippet groupBanner(group: SectionGroup, sticky: boolean)}
 		<div
 			class={[
@@ -402,18 +490,8 @@
 							{/if}
 						{/if}
 						<div class="space-y-6">
-							{#each section.questions as question (question.id)}
-								<Card>
-									<CardHeader>
-										<span class="text-sm text-muted-foreground">
-											Question {question.number} of {totalQuestions}
-										</span>
-										<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
-									</CardHeader>
-									<CardContent class="space-y-4">
-										{@render questionBody(question)}
-									</CardContent>
-								</Card>
+							{#each section.questions as block (block.id)}
+								{@render blockCard(block, block.number, totalBlocks, compositeGroupSticker(block))}
 							{/each}
 						</div>
 					</section>
@@ -421,18 +499,8 @@
 			</div>
 		{:else}
 			<div class="space-y-6">
-				{#each data.questions as question, index (question.id)}
-					<Card>
-						<CardHeader>
-							<span class="text-sm text-muted-foreground">
-								Question {index + 1} of {totalQuestions}
-							</span>
-							<CardTitle class="text-lg leading-snug">{question.text}</CardTitle>
-						</CardHeader>
-						<CardContent class="space-y-4">
-							{@render questionBody(question)}
-						</CardContent>
-					</Card>
+				{#each blocks as block, index (block.id)}
+					{@render blockCard(block, index + 1, totalBlocks, compositeGroupSticker(block))}
 				{/each}
 			</div>
 		{/if}
@@ -458,25 +526,20 @@
 		<div class="mb-6 h-2 w-full overflow-hidden rounded-full bg-muted">
 			<div
 				class="h-full bg-primary transition-all"
-				style={`width: ${((currentIndex + 1) / totalQuestions) * 100}%`}
+				style={`width: ${((currentIndex + 1) / totalBlocks) * 100}%`}
 			></div>
 		</div>
 
-		{#if currentQuestion}
+		{#if currentBlock}
 			{#if currentGroup?.description}
 				{@render groupBanner(currentGroup, currentGroup.pinDescription)}
 			{/if}
-			<Card>
-				<CardHeader>
-					<span class="text-sm text-muted-foreground">
-						Question {currentIndex + 1} of {totalQuestions}
-					</span>
-					<CardTitle class="text-lg leading-snug">{currentQuestion.text}</CardTitle>
-				</CardHeader>
-				<CardContent class="space-y-4">
-					{@render questionBody(currentQuestion)}
-				</CardContent>
-			</Card>
+			{@render blockCard(
+				currentBlock,
+				currentIndex + 1,
+				totalBlocks,
+				compositeGroupSticker(currentBlock)
+			)}
 
 			{#if form?.error}
 				<div
@@ -498,7 +561,7 @@
 					Previous
 				</Button>
 
-				{#if currentIndex < totalQuestions - 1}
+				{#if currentIndex < totalBlocks - 1}
 					<Button class="min-h-11" onclick={goNext}>
 						Next
 						<ChevronRight class="h-4 w-4" />

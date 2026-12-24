@@ -38,6 +38,12 @@ export interface QuizExportData {
 		maxScore: number | null;
 		orderIndex: number;
 		groupName: string | null;
+		/**
+		 * For sub-questions: index into this `questions` array of the parent
+		 * `composite` question. Null for standalone questions and composite
+		 * parents themselves.
+		 */
+		parentIndex: number | null;
 	}>;
 	/** Question groups, referenced from questions by name. */
 	groups?: Array<{
@@ -60,6 +66,7 @@ export async function exportQuiz(id: string): Promise<QuizExportData | null> {
 	if (!quizData) return null;
 
 	const groupNameById = new Map(quizData.groups.map((g) => [g.id, g.name]));
+	const indexById = new Map(quizData.questions.map((q, i) => [q.id, i]));
 
 	return {
 		version: 1,
@@ -91,7 +98,8 @@ export async function exportQuiz(id: string): Promise<QuizExportData | null> {
 			score: q.score ?? 1,
 			maxScore: q.maxScore ?? null,
 			orderIndex: q.orderIndex,
-			groupName: q.groupId ? (groupNameById.get(q.groupId) ?? null) : null
+			groupName: q.groupId ? (groupNameById.get(q.groupId) ?? null) : null,
+			parentIndex: q.parentId != null ? (indexById.get(q.parentId) ?? null) : null
 		})),
 		groups: quizData.groups.map((g) => ({
 			name: g.name,
@@ -180,8 +188,11 @@ export async function importQuiz(jsonText: string) {
 	}
 
 	if (questions.length > 0) {
+		// Ids are pre-generated so sub-question parentIndex references can be
+		// resolved to the new parent ids in a single insert.
+		const newQuestionIds = questions.map(() => crypto.randomUUID());
 		const questionValues = [];
-		for (const q of questions) {
+		for (const [index, q] of questions.entries()) {
 			let mediaUrl: string | null = null;
 			if (q.mediaUrl) {
 				if (/^https?:\/\//i.test(q.mediaUrl)) {
@@ -197,14 +208,37 @@ export async function importQuiz(jsonText: string) {
 			if (q.groupName && !groupIdByName.has(q.groupName)) {
 				warnings.push(`Unknown group "${q.groupName}" for question: "${q.text.slice(0, 60)}"`);
 			}
+
+			// Resolve the composite parent: parentIndex must point at a
+			// `composite` question that is not itself a sub-question.
+			let parentId: string | null = null;
+			if (q.parentIndex != null) {
+				const parent = questions[q.parentIndex];
+				if (
+					parent &&
+					parent.type === 'composite' &&
+					parent.parentIndex == null &&
+					q.type !== 'composite'
+				) {
+					parentId = newQuestionIds[q.parentIndex];
+				} else {
+					warnings.push(`Invalid composite parent for question: "${q.text.slice(0, 60)}"`);
+				}
+			}
+
 			questionValues.push({
+				id: newQuestionIds[index],
 				quizId: newQuiz[0].id,
-				groupId: q.groupName ? (groupIdByName.get(q.groupName) ?? null) : null,
+				// Composite parents keep their group assignment so the whole
+				// composite samples as one unit; sub-questions stay ungrouped.
+				groupId:
+					parentId != null ? null : q.groupName ? (groupIdByName.get(q.groupName) ?? null) : null,
+				parentId,
 				type: q.type,
 				text: q.text,
 				mediaUrl,
 				options: q.options ?? null,
-				correctAnswer: q.correctAnswer,
+				correctAnswer: q.type === 'composite' ? '' : q.correctAnswer,
 				explanation: q.explanation ?? null,
 				codeSnippet: q.codeSnippet ?? null,
 				score: q.score ?? 1,

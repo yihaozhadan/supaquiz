@@ -89,33 +89,70 @@
 
 	type QuizQuestion = (typeof quiz.questions)[number];
 	type QuizGroup = NonNullable<typeof quiz.groups>[number];
+	type CompositeTreeItem = {
+		type: 'composite';
+		question: QuizQuestion;
+		children: QuizQuestion[];
+	};
+	type GroupMember = QuizQuestion | CompositeTreeItem;
 	type TreeItem =
-		| { type: 'group'; group: QuizGroup; questions: QuizQuestion[] }
-		| { type: 'question'; question: QuizQuestion };
+		| { type: 'group'; group: QuizGroup; members: GroupMember[] }
+		| { type: 'question'; question: QuizQuestion }
+		| CompositeTreeItem;
+	type MovableTreeItem = Extract<TreeItem, { type: 'question' | 'composite' }>;
+
+	function isCompositeTreeItem(item: GroupMember | TreeItem): item is CompositeTreeItem {
+		return 'children' in item;
+	}
 
 	// File-explorer style tree: a group renders where its first member sits in
 	// the flat question order; empty groups collect at the end so they stay
-	// reachable as drop targets.
+	// reachable as drop targets. Composite questions render as a single unit
+	// with their sub-questions nested underneath, and may sit inside a group.
 	function buildQuestionTree(questions: QuizQuestion[], groups: QuizGroup[]): TreeItem[] {
 		const items: TreeItem[] = [];
 		const groupById = Object.fromEntries(groups.map((g) => [g.id, g]));
-		const itemByGroupId: Record<string, Extract<TreeItem, { type: 'group' }>> = {};
+		const compositeIds = new Set(questions.filter((q) => q.type === 'composite').map((q) => q.id));
+		const childrenByParent: Record<string, QuizQuestion[]> = {};
+		const roots: QuizQuestion[] = [];
 		for (const q of questions) {
+			if (q.parentId && compositeIds.has(q.parentId)) {
+				(childrenByParent[q.parentId] ??= []).push(q);
+			} else {
+				roots.push(q);
+			}
+		}
+		const itemByGroupId: Record<string, Extract<TreeItem, { type: 'group' }>> = {};
+		const groupItemFor = (group: QuizGroup) => {
+			let item = itemByGroupId[group.id];
+			if (!item) {
+				item = { type: 'group', group, members: [] };
+				itemByGroupId[group.id] = item;
+				items.push(item);
+			}
+			return item;
+		};
+		const compositeItemFor = (q: QuizQuestion): CompositeTreeItem => ({
+			type: 'composite',
+			question: q,
+			children: childrenByParent[q.id] ?? []
+		});
+		for (const q of roots) {
 			const group = q.groupId ? groupById[q.groupId] : undefined;
+			if (q.type === 'composite') {
+				const composite = compositeItemFor(q);
+				if (group) groupItemFor(group).members.push(composite);
+				else items.push(composite);
+				continue;
+			}
 			if (!group) {
 				items.push({ type: 'question', question: q });
 				continue;
 			}
-			let item = itemByGroupId[group.id];
-			if (!item) {
-				item = { type: 'group', group, questions: [] };
-				itemByGroupId[group.id] = item;
-				items.push(item);
-			}
-			item.questions.push(q);
+			groupItemFor(group).members.push(q);
 		}
 		for (const g of groups) {
-			if (!itemByGroupId[g.id]) items.push({ type: 'group', group: g, questions: [] });
+			if (!itemByGroupId[g.id]) groupItemFor(g);
 		}
 		return items;
 	}
@@ -124,14 +161,21 @@
 	// reassignment (drag-and-drop) overrides it until the next reload.
 	let questionTree = $derived.by(() => buildQuestionTree(quiz.questions, quiz.groups ?? []));
 
-	// Every visible question slot, top to bottom, ignoring group headers.
+	// Every visible question slot, top to bottom, ignoring group headers and
+	// composite sub-questions (a composite occupies a single slot).
 	const flatQuestionSlots = $derived.by(() => {
 		const slots: { id: string; itemIndex: number; memberIndex: number | null }[] = [];
 		questionTree.forEach((item, i) => {
-			if (item.type === 'question') {
+			if (item.type === 'question' || item.type === 'composite') {
 				slots.push({ id: item.question.id, itemIndex: i, memberIndex: null });
 			} else {
-				item.questions.forEach((q, j) => slots.push({ id: q.id, itemIndex: i, memberIndex: j }));
+				item.members.forEach((member, j) =>
+					slots.push({
+						id: isCompositeTreeItem(member) ? member.question.id : member.id,
+						itemIndex: i,
+						memberIndex: j
+					})
+				);
 			}
 		});
 		return slots;
@@ -157,43 +201,59 @@
 	function locateQuestion(id: string): { itemIndex: number; memberIndex: number | null } | null {
 		for (let i = 0; i < questionTree.length; i++) {
 			const item = questionTree[i];
-			if (item.type === 'question') {
+			if (item.type === 'question' || item.type === 'composite') {
 				if (item.question.id === id) return { itemIndex: i, memberIndex: null };
 			} else {
-				const memberIndex = item.questions.findIndex((q) => q.id === id);
+				const memberIndex = item.members.findIndex((member) =>
+					isCompositeTreeItem(member) ? member.question.id === id : member.id === id
+				);
 				if (memberIndex !== -1) return { itemIndex: i, memberIndex };
 			}
 		}
 		return null;
 	}
 
-	// Moves a question to a drop location in the tree. A root location inserts
-	// an ungrouped entry; a group location inserts among that group's members.
+	// Moves a question (or a whole composite unit) to a drop location in the
+	// tree. A root location inserts an ungrouped entry; a group location
+	// inserts among that group's members — composites may join groups.
 	function moveQuestionTo(id: string, loc: DropLocation) {
 		const src = locateQuestion(id);
 		if (!src) return;
 
+		const asRootItem = (member: GroupMember): MovableTreeItem =>
+			isCompositeTreeItem(member) ? member : { type: 'question', question: member };
+		const asGroupMember = (item: MovableTreeItem): GroupMember =>
+			item.type === 'composite' ? item : item.question;
+
 		// Clone the tree shallowly so reassignment is the only state update.
 		const tree = questionTree.map((item) =>
-			item.type === 'group' ? { ...item, questions: [...item.questions] } : { ...item }
+			item.type === 'group'
+				? { ...item, members: [...item.members] }
+				: item.type === 'composite'
+					? { ...item, children: [...item.children] }
+					: { ...item }
 		);
 
-		let moved: QuizQuestion;
+		let movedRoot: MovableTreeItem;
+		let movedMember: GroupMember | null = null;
 		if (src.memberIndex == null) {
 			const item = tree[src.itemIndex];
-			if (item.type !== 'question') return;
-			moved = item.question;
+			if (item.type === 'group') return;
+			movedRoot = item;
 			tree.splice(src.itemIndex, 1);
 		} else {
 			const item = tree[src.itemIndex];
 			if (item.type !== 'group') return;
-			moved = item.questions.splice(src.memberIndex, 1)[0];
+			const member = item.members.splice(src.memberIndex, 1)[0];
+			if (!member) return;
+			movedMember = member;
+			movedRoot = asRootItem(member);
 		}
+		if (!movedRoot) return;
 
 		if (loc.kind === 'root') {
-			let index = loc.index;
-			if (src.memberIndex == null && src.itemIndex < index) index--;
-			tree.splice(index, 0, { type: 'question', question: moved });
+			const index = loc.index - (src.memberIndex == null && src.itemIndex < loc.index ? 1 : 0);
+			tree.splice(index, 0, movedRoot);
 		} else {
 			let itemIndex = loc.itemIndex;
 			if (src.memberIndex == null && src.itemIndex < itemIndex) itemIndex--;
@@ -203,7 +263,7 @@
 			if (src.memberIndex != null && src.itemIndex === itemIndex && src.memberIndex < memberIndex) {
 				memberIndex--;
 			}
-			target.questions.splice(memberIndex, 0, moved);
+			target.members.splice(memberIndex, 0, movedMember ?? asGroupMember(movedRoot));
 		}
 
 		questionTree = tree;
@@ -231,22 +291,85 @@
 		persistQuestionOrder();
 	}
 
+	// Reorders a sub-question inside its composite; the new order is persisted
+	// as part of the next full-order write.
+	function moveCompositeChild(parentId: string, childId: string, direction: 'up' | 'down') {
+		const tree = questionTree.map((item) => {
+			if (item.type === 'group') {
+				return {
+					...item,
+					members: item.members.map((member) =>
+						isCompositeTreeItem(member) ? { ...member, children: [...member.children] } : member
+					)
+				};
+			}
+			if (item.type === 'composite') return { ...item, children: [...item.children] };
+			return item;
+		});
+		const findComposite = (items: TreeItem[]): CompositeTreeItem | null => {
+			for (const item of items) {
+				if (item.type === 'composite') {
+					if (item.question.id === parentId) return item;
+				} else if (item.type === 'group') {
+					for (const member of item.members) {
+						if (isCompositeTreeItem(member) && member.question.id === parentId) return member;
+					}
+				}
+			}
+			return null;
+		};
+		const item = findComposite(tree);
+		if (!item) return;
+		const index = item.children.findIndex((c) => c.id === childId);
+		const target = direction === 'up' ? index - 1 : index + 1;
+		if (index < 0 || target < 0 || target >= item.children.length) return;
+		[item.children[index], item.children[target]] = [item.children[target], item.children[index]];
+		questionTree = tree;
+		persistQuestionOrder();
+	}
+
 	let persistOrderChain: Promise<void> = Promise.resolve();
 
 	// Serializes order writes so rapid drags can't interleave server-side.
 	function persistQuestionOrder() {
-		const payload: { id: string; groupId: string | null }[] = [];
+		const payload: { id: string; groupId: string | null; parentId: string | null }[] = [];
+		const pushComposite = (composite: CompositeTreeItem, groupId: string | null) => {
+			// The composite unit is written as parent followed by its
+			// sub-questions so their relative order is preserved.
+			payload.push({ id: composite.question.id, groupId, parentId: null });
+			for (const child of composite.children) {
+				payload.push({ id: child.id, groupId: null, parentId: composite.question.id });
+			}
+		};
 		for (const item of questionTree) {
 			if (item.type === 'question') {
-				payload.push({ id: item.question.id, groupId: null });
+				payload.push({
+					id: item.question.id,
+					groupId: null,
+					parentId: item.question.parentId ?? null
+				});
+			} else if (item.type === 'composite') {
+				pushComposite(item, null);
 			} else {
-				for (const q of item.questions) payload.push({ id: q.id, groupId: item.group.id });
+				for (const member of item.members) {
+					if (isCompositeTreeItem(member)) {
+						pushComposite(member, item.group.id);
+					} else {
+						payload.push({
+							id: member.id,
+							groupId: item.group.id,
+							parentId: member.parentId ?? null
+						});
+					}
+				}
 			}
 		}
 		persistOrderChain = persistOrderChain.then(() => sendQuestionOrder(payload));
 	}
 
-	async function sendQuestionOrder(payload: { id: string; groupId: string | null }[]) {
+	async function sendQuestionOrder(
+		payload: { id: string; groupId: string | null; parentId: string | null }[]
+	) {
 		try {
 			const body = new FormData();
 			body.set('quizId', quiz.id);
@@ -453,7 +576,12 @@
 	let isSaving = $state(false);
 	let lastSavedAt = $state<Date | null>(null);
 	let deleteDialogOpen = $state(false);
-	let questionToDelete = $state<{ id: string; text: string } | null>(null);
+	let questionToDelete = $state<{
+		id: string;
+		text: string;
+		type: string;
+		childCount: number;
+	} | null>(null);
 
 	// Question editor sheet state
 	interface EditingQuestion {
@@ -469,6 +597,7 @@
 		maxScore?: number | null;
 		orderIndex: number;
 		groupId: string | null;
+		parentId: string | null;
 	}
 
 	let questionSheetOpen = $state(false);
@@ -500,7 +629,8 @@
 			score: q.score ?? 1,
 			maxScore: q.maxScore ?? null,
 			orderIndex: q.orderIndex,
-			groupId: q.groupId ?? null
+			groupId: q.groupId ?? null,
+			parentId: q.parentId ?? null
 		};
 		questionSheetOpen = true;
 	}
@@ -542,11 +672,31 @@
 		mcq_multi: { label: 'Multiple Choice', variant: 'secondary' },
 		true_false: { label: 'True/False', variant: 'outline' },
 		writing: { label: 'Writing', variant: 'default' },
-		ordering: { label: 'Ordering', variant: 'secondary' }
+		ordering: { label: 'Ordering', variant: 'secondary' },
+		composite: { label: 'Composite', variant: 'outline' }
 	};
 
-	function handleDeleteClick(q: { id: string; text: string }) {
-		questionToDelete = q;
+	// Composite parents offered as sub-question parents in the editor sheet.
+	const compositeOptions = $derived(
+		quiz.questions.filter((q) => q.type === 'composite').map((q) => ({ id: q.id, text: q.text }))
+	);
+
+	// Sub-question count per composite parent, for delete warnings.
+	const compositeChildCounts = $derived.by(() => {
+		const counts: Record<string, number> = {};
+		for (const q of quiz.questions) {
+			if (q.parentId) counts[q.parentId] = (counts[q.parentId] ?? 0) + 1;
+		}
+		return counts;
+	});
+
+	function handleDeleteClick(q: QuizQuestion) {
+		questionToDelete = {
+			id: q.id,
+			text: q.text,
+			type: q.type,
+			childCount: q.type === 'composite' ? (compositeChildCounts[q.id] ?? 0) : 0
+		};
 		deleteDialogOpen = true;
 	}
 
@@ -815,6 +965,8 @@
 								{/if}
 								{#if item.type === 'question'}
 									{@render questionRow(item.question, i, null, null)}
+								{:else if item.type === 'composite'}
+									{@render compositeRow(item, i, null, null)}
 								{:else}
 									{@render groupSection(item, i)}
 								{/if}
@@ -1522,8 +1674,153 @@
 	</div>
 {/snippet}
 
+{#snippet compositeRow(
+	item: CompositeTreeItem,
+	itemIndex: number,
+	memberIndex: number | null,
+	groupSize: number | null
+)}
+	{const flatIndex = $derived(flatIndexById[item.question.id] ?? 0)}
+	{const prevSlot = $derived(flatQuestionSlots[flatIndex - 1])}
+	{const nextSlot = $derived(flatQuestionSlots[flatIndex + 1])}
+	{const canMoveUp = $derived(
+		memberIndex == null ? prevSlot?.memberIndex === null : memberIndex > 0
+	)}
+	{const canMoveDown = $derived(
+		memberIndex == null ? nextSlot?.memberIndex === null : memberIndex < (groupSize ?? 0) - 1
+	)}
+	<div
+		role="listitem"
+		draggable="true"
+		ondragstart={(e) => handleQuestionDragStart(e, item.question.id)}
+		ondragover={(e) => handleQuestionDragOver(e, itemIndex, memberIndex)}
+		ondrop={handleQuestionDrop}
+		ondragend={clearDragState}
+		class="rounded-lg border border-border bg-muted/30 transition-colors {draggingQuestionId ===
+		item.question.id
+			? 'opacity-40'
+			: ''}"
+	>
+		<div class="flex items-start gap-3 p-4">
+			<GripVertical class="mt-0.5 size-4 shrink-0 cursor-grab text-muted-foreground" />
+			<div class="flex flex-col gap-1">
+				<button
+					type="button"
+					disabled={!canMoveUp}
+					onclick={() => moveQuestionInTree(item.question.id, 'up')}
+					class="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+				>
+					<ChevronUp class="size-4" />
+					<span class="sr-only">Move composite up</span>
+				</button>
+				<button
+					type="button"
+					disabled={!canMoveDown}
+					onclick={() => moveQuestionInTree(item.question.id, 'down')}
+					class="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+				>
+					<ChevronDown class="size-4" />
+					<span class="sr-only">Move composite down</span>
+				</button>
+			</div>
+
+			<div class="min-w-0 flex-1">
+				<div class="mb-1 flex flex-wrap items-center gap-2">
+					<span class="text-sm font-medium text-muted-foreground">Q{flatIndex + 1}</span>
+					<Badge variant={questionTypeConfig[item.question.type]?.variant || 'default'}>
+						{questionTypeConfig[item.question.type]?.label || item.question.type}
+					</Badge>
+					<Badge variant="secondary" class="text-xs">
+						{item.children.length}
+						{item.children.length === 1 ? 'sub-question' : 'sub-questions'}
+					</Badge>
+					{#if item.question.mediaUrl}
+						<Badge variant="outline" class="text-xs">Media</Badge>
+					{/if}
+					{#if item.question.codeSnippet}
+						<Badge variant="outline" class="text-xs">Code</Badge>
+					{/if}
+				</div>
+				<p class="line-clamp-2 text-sm text-foreground">{item.question.text}</p>
+			</div>
+
+			<div class="flex shrink-0 items-center gap-1">
+				<Button variant="ghost" size="icon-sm" onclick={() => openEditQuestion(item.question)}>
+					<Pencil class="size-4" />
+					<span class="sr-only">Edit composite</span>
+				</Button>
+				<Button variant="ghost" size="icon-sm" onclick={() => handleDeleteClick(item.question)}>
+					<Trash2 class="size-4 text-destructive" />
+					<span class="sr-only">Delete composite</span>
+				</Button>
+			</div>
+		</div>
+
+		{#if item.children.length > 0}
+			<div class="space-y-1 border-t border-border/60 px-4 pt-3 pb-4 pl-14">
+				{#each item.children as child, childIndex (child.id)}
+					{@render childRow(child, item.question.id, childIndex, item.children.length)}
+				{/each}
+			</div>
+		{:else}
+			<p class="px-4 pb-3 pl-14 text-xs text-muted-foreground">
+				No sub-questions yet — add questions and set their composite parent to this one.
+			</p>
+		{/if}
+	</div>
+{/snippet}
+
+{#snippet childRow(q: QuizQuestion, parentId: string, childIndex: number, childCount: number)}
+	<div class="flex items-start gap-2 rounded-md border border-border/60 bg-background/60 p-3">
+		<div class="flex shrink-0 flex-col gap-0.5">
+			<button
+				type="button"
+				disabled={childIndex === 0}
+				onclick={() => moveCompositeChild(parentId, q.id, 'up')}
+				class="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+			>
+				<ChevronUp class="size-3.5" />
+				<span class="sr-only">Move sub-question up</span>
+			</button>
+			<button
+				type="button"
+				disabled={childIndex === childCount - 1}
+				onclick={() => moveCompositeChild(parentId, q.id, 'down')}
+				class="text-muted-foreground hover:text-foreground disabled:cursor-not-allowed disabled:opacity-30"
+			>
+				<ChevronDown class="size-3.5" />
+				<span class="sr-only">Move sub-question down</span>
+			</button>
+		</div>
+		<div class="min-w-0 flex-1">
+			<div class="mb-0.5 flex flex-wrap items-center gap-2">
+				<Badge variant={questionTypeConfig[q.type]?.variant || 'default'} class="text-xs">
+					{questionTypeConfig[q.type]?.label || q.type}
+				</Badge>
+				{#if q.type !== 'writing' && q.type !== 'composite' && (scoringEnabled || (q.score ?? 1) !== 1)}
+					<Badge variant="outline" class="text-xs">
+						{q.score ?? 1}
+						{(q.score ?? 1) === 1 ? 'pt' : 'pts'}
+					</Badge>
+				{/if}
+			</div>
+			<p class="line-clamp-2 text-sm text-foreground">{q.text}</p>
+		</div>
+		<div class="flex shrink-0 items-center gap-1">
+			<Button variant="ghost" size="icon-sm" onclick={() => openEditQuestion(q)}>
+				<Pencil class="size-4" />
+				<span class="sr-only">Edit sub-question</span>
+			</Button>
+			<Button variant="ghost" size="icon-sm" onclick={() => handleDeleteClick(q)}>
+				<Trash2 class="size-4 text-destructive" />
+				<span class="sr-only">Delete sub-question</span>
+			</Button>
+		</div>
+	</div>
+{/snippet}
+
 {#snippet groupSection(item: Extract<TreeItem, { type: 'group' }>, itemIndex: number)}
-	{const count = $derived(item.questions.length)}
+	{const count = $derived(item.members.length)}
 	{const collapsed = $derived(collapsedGroups.has(item.group.id))}
 	<div
 		role="listitem"
@@ -1578,18 +1875,22 @@
 		{/if}
 		{#if !collapsed}
 			<div class="space-y-2 pr-3 pb-3 pl-10" role="group">
-				{#each item.questions as q, j (q.id)}
+				{#each item.members as member, j (isCompositeTreeItem(member) ? `c-${member.question.id}` : member.id)}
 					{#if isGroupDropAt(itemIndex, j)}
 						<div class="pointer-events-none h-0.5 rounded-full bg-primary"></div>
 					{/if}
-					{@render questionRow(q, itemIndex, j, item.questions.length)}
+					{#if isCompositeTreeItem(member)}
+						{@render compositeRow(member, itemIndex, j, count)}
+					{:else}
+						{@render questionRow(member, itemIndex, j, count)}
+					{/if}
 				{/each}
 				{#if count > 0 && isGroupDropAt(itemIndex, count)}
 					<div class="pointer-events-none h-0.5 rounded-full bg-primary"></div>
 				{/if}
 				{#if count === 0}
 					<p class="text-xs text-muted-foreground">
-						Drag questions here to add them to this group.
+						Drag questions or composites here to add them to this group.
 					</p>
 				{/if}
 			</div>
@@ -1604,6 +1905,11 @@
 			<AlertDialog.Title>Delete Question</AlertDialog.Title>
 			<AlertDialog.Description>
 				Are you sure you want to delete this question? This action cannot be undone.
+				{#if questionToDelete && questionToDelete.childCount > 0}
+					<br /><br />
+					This will also delete its {questionToDelete.childCount}
+					{questionToDelete.childCount === 1 ? 'sub-question' : 'sub-questions'}.
+				{/if}
 				<br /><br />
 				<span class="font-medium text-foreground">"{questionToDelete?.text}"</span>
 			</AlertDialog.Description>
@@ -1631,4 +1937,5 @@
 	question={editingQuestion}
 	orderIndex={quiz.questions.length}
 	groups={quiz.groups ?? []}
+	composites={compositeOptions}
 />

@@ -82,8 +82,15 @@ export const question = sqliteTable('question', {
 		.references(() => quiz.id, { onDelete: 'cascade' }),
 	/** Null = ungrouped question, always served. */
 	groupId: text('group_id').references(() => questionGroup.id, { onDelete: 'set null' }),
+	/**
+	 * For sub-questions of a composite: id of the parent `composite` question
+	 * that carries the shared context (passage/media). Null for standalone
+	 * questions and for composite parents themselves. Foreign keys are not
+	 * enforced at runtime, so deletes must clean up children explicitly.
+	 */
+	parentId: text('parent_id'),
 	type: text('type', {
-		enum: ['mcq_single', 'mcq_multi', 'true_false', 'writing', 'ordering']
+		enum: ['mcq_single', 'mcq_multi', 'true_false', 'writing', 'ordering', 'composite']
 	}).notNull(),
 	text: text('text').notNull(),
 	mediaUrl: text('media_url'),

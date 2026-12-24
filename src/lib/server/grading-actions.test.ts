@@ -48,6 +48,7 @@ beforeAll(() => {
 			code_snippet text,
 			score integer DEFAULT 1 NOT NULL,
 			max_score integer,
+			parent_id text,
 			order_index integer NOT NULL
 		);
 		CREATE TABLE attempt (

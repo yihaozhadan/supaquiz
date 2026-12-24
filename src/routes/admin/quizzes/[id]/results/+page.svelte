@@ -45,7 +45,8 @@
 		if (form?.success) toasts.success(String(form.success));
 	});
 
-	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
+	type QuestionType =
+		'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering' | 'composite';
 
 	interface AttemptSummary {
 		id: string;
@@ -74,6 +75,7 @@
 		correctAnswer: unknown;
 		explanation: string | null;
 		orderIndex: number;
+		parentId?: string | null;
 	}
 
 	let searchQuery = $state('');
@@ -216,7 +218,8 @@
 					: null,
 				correctAnswer: q.correctAnswer,
 				explanation: q.explanation,
-				orderIndex: q.orderIndex
+				orderIndex: q.orderIndex,
+				parentId: q.parentId ?? null
 			}))
 		};
 	}

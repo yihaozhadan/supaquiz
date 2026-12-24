@@ -123,6 +123,13 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 		options: { id?: string; text: string }[] | null;
 		correctAnswer: string | string[];
 		explanation: string | null;
+		parentId: string | null;
+	}[] = [];
+	let compositeContexts: {
+		id: string;
+		text: string;
+		mediaUrl: string | null;
+		codeSnippet: string | null;
 	}[] = [];
 
 	if (revealAnswers) {
@@ -139,9 +146,29 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 					codeSnippet: normalized.codeSnippet,
 					options: normalized.options as { id?: string; text: string }[] | null,
 					correctAnswer: normalized.correctAnswer as string | string[],
-					explanation: normalized.explanation
+					explanation: normalized.explanation,
+					parentId: normalized.parentId
 				};
 			});
+
+		// Composite parents are not part of the served ids (they carry no
+		// answer), so their context is looked up separately for display.
+		const parentIds = new Set(
+			questions.map((q) => q.parentId).filter((id): id is string => id != null)
+		);
+		compositeContexts = [...parentIds].flatMap((id) => {
+			const q = byId.get(id);
+			if (!q || q.type !== 'composite') return [];
+			const normalized = normalizeQuestion(q);
+			return [
+				{
+					id: normalized.id,
+					text: normalized.text,
+					mediaUrl: normalized.mediaUrl,
+					codeSnippet: normalized.codeSnippet
+				}
+			];
+		});
 	}
 
 	const attemptScores = {
@@ -179,6 +206,7 @@ export const load: PageServerLoad = async ({ params, cookies }) => {
 					},
 		writingReviews,
 		revealAnswers,
-		questions
+		questions,
+		compositeContexts
 	};
 };

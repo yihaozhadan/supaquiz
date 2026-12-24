@@ -10,6 +10,7 @@
 	import { Button, buttonVariants } from '#lib/components/ui/button/index.ts';
 	import QuestionMedia from '#lib/components/QuestionMedia.svelte';
 	import CodeSnippet from '#lib/components/CodeSnippet.svelte';
+	import { buildCompositeBlocks } from '#lib/question-selection.ts';
 	import { paginationRange } from '#lib/pagination.ts';
 	import { resolve } from '$app/paths';
 	import {
@@ -30,9 +31,14 @@
 	let currentPage = $state(1);
 	let reviewSection = $state<HTMLDivElement>();
 
-	let pageCount = $derived(Math.ceil(data.questions.length / QUESTIONS_PER_PAGE));
-	let pagedQuestions = $derived(
-		data.questions.slice((currentPage - 1) * QUESTIONS_PER_PAGE, currentPage * QUESTIONS_PER_PAGE)
+	// Answer review is paginated by serving block: a composite (shared
+	// context + sub-questions) stays together on one page.
+	const blocks = $derived(buildCompositeBlocks(data.questions, data.compositeContexts));
+	const globalIndexById = $derived(new Map(data.questions.map((q, i) => [q.id, i])));
+
+	let pageCount = $derived(Math.ceil(blocks.length / QUESTIONS_PER_PAGE));
+	let pagedBlocks = $derived(
+		blocks.slice((currentPage - 1) * QUESTIONS_PER_PAGE, currentPage * QUESTIONS_PER_PAGE)
 	);
 	let pageItems = $derived(paginationRange(currentPage, pageCount));
 	let autoQuestionCount = $derived(data.attempt.totalQuestions - (data.writing?.totalCount ?? 0));
@@ -93,6 +99,10 @@
 	function formatCorrectAnswer(question: (typeof data.questions)[number]): string {
 		return formatAnswer(question, question.correctAnswer);
 	}
+
+	function questionNumber(question: (typeof data.questions)[number]): number {
+		return (globalIndexById.get(question.id) ?? 0) + 1;
+	}
 </script>
 
 <svelte:head>
@@ -144,71 +154,87 @@
 		</CardContent>
 	</Card>
 
-	{#if data.revealAnswers && data.questions.length > 0}
+	{#if data.revealAnswers && blocks.length > 0}
 		<div class="mt-8 space-y-4" bind:this={reviewSection}>
 			<h2 class="text-lg font-semibold">Answer Review</h2>
-			{#each pagedQuestions as question, i (question.id)}
-				{const correct = $derived(isCorrect(question))}
-				{const review = $derived(question.type === 'writing' ? reviewFor(question.id) : null)}
-				{const questionNumber = $derived((currentPage - 1) * QUESTIONS_PER_PAGE + i + 1)}
-				<Card>
-					<CardHeader>
-						<div class="flex items-start justify-between gap-2">
-							<CardTitle class="text-base leading-snug">
-								<span class="text-muted-foreground">{questionNumber}.</span>
-								{question.text}
+			{#each pagedBlocks as block (block.id)}
+				{#if block.isComposite && block.context}
+					<Card class="border-dashed">
+						<CardHeader>
+							<CardTitle class="text-base leading-snug text-muted-foreground">
+								Shared context
 							</CardTitle>
-							{#if review}
-								{#if review.status === 'graded'}
+						</CardHeader>
+						<CardContent class="space-y-2 text-sm">
+							<p class="leading-relaxed">{block.context.text}</p>
+							<QuestionMedia mediaUrl={block.context.mediaUrl} />
+							<CodeSnippet code={block.context.codeSnippet} />
+						</CardContent>
+					</Card>
+				{/if}
+				{#each block.questions as question (question.id)}
+					{const correct = $derived(isCorrect(question))}
+					{const review = $derived(question.type === 'writing' ? reviewFor(question.id) : null)}
+					{const number = $derived(questionNumber(question))}
+					<Card>
+						<CardHeader>
+							<div class="flex items-start justify-between gap-2">
+								<CardTitle class="text-base leading-snug">
+									<span class="text-muted-foreground">{number}.</span>
+									{question.text}
+								</CardTitle>
+								{#if review}
+									{#if review.status === 'graded'}
+										<Badge variant="secondary" class="shrink-0 gap-1">
+											<CheckCircle2 class="h-3.5 w-3.5" />
+											{review.score} / {review.maxScore}
+										</Badge>
+									{:else}
+										<Badge variant="outline" class="shrink-0 gap-1">
+											<Hourglass class="h-3.5 w-3.5" />
+											Pending review
+										</Badge>
+									{/if}
+								{:else if correct}
 									<Badge variant="secondary" class="shrink-0 gap-1">
 										<CheckCircle2 class="h-3.5 w-3.5" />
-										{review.score} / {review.maxScore}
+										Correct
 									</Badge>
 								{:else}
-									<Badge variant="outline" class="shrink-0 gap-1">
-										<Hourglass class="h-3.5 w-3.5" />
-										Pending review
+									<Badge variant="destructive" class="shrink-0 gap-1">
+										<XCircle class="h-3.5 w-3.5" />
+										Incorrect
 									</Badge>
 								{/if}
-							{:else if correct}
-								<Badge variant="secondary" class="shrink-0 gap-1">
-									<CheckCircle2 class="h-3.5 w-3.5" />
-									Correct
-								</Badge>
-							{:else}
-								<Badge variant="destructive" class="shrink-0 gap-1">
-									<XCircle class="h-3.5 w-3.5" />
-									Incorrect
-								</Badge>
+							</div>
+						</CardHeader>
+						<CardContent class="space-y-2 text-sm">
+							<QuestionMedia mediaUrl={question.mediaUrl} />
+							<CodeSnippet code={question.codeSnippet} />
+							<p>
+								<span class="font-medium">Your answer:</span>
+								{formatAnswer(question, data.attempt.answers[question.id])}
+							</p>
+							{#if review?.feedback}
+								<p>
+									<span class="font-medium">Feedback:</span>
+									{review.feedback}
+								</p>
 							{/if}
-						</div>
-					</CardHeader>
-					<CardContent class="space-y-2 text-sm">
-						<QuestionMedia mediaUrl={question.mediaUrl} />
-						<CodeSnippet code={question.codeSnippet} />
-						<p>
-							<span class="font-medium">Your answer:</span>
-							{formatAnswer(question, data.attempt.answers[question.id])}
-						</p>
-						{#if review?.feedback}
-							<p>
-								<span class="font-medium">Feedback:</span>
-								{review.feedback}
-							</p>
-						{/if}
-						{#if question.type !== 'writing'}
-							<p>
-								<span class="font-medium">
-									{question.type === 'ordering' ? 'Correct order:' : 'Correct answer:'}
-								</span>
-								{formatCorrectAnswer(question)}
-							</p>
-						{/if}
-						{#if question.explanation}
-							<p class="text-muted-foreground">{question.explanation}</p>
-						{/if}
-					</CardContent>
-				</Card>
+							{#if question.type !== 'writing'}
+								<p>
+									<span class="font-medium">
+										{question.type === 'ordering' ? 'Correct order:' : 'Correct answer:'}
+									</span>
+									{formatCorrectAnswer(question)}
+								</p>
+							{/if}
+							{#if question.explanation}
+								<p class="text-muted-foreground">{question.explanation}</p>
+							{/if}
+						</CardContent>
+					</Card>
+				{/each}
 			{/each}
 			{#if pageCount > 1}
 				<nav class="flex items-center justify-center gap-1.5 pt-2" aria-label="Answer review pages">

@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { buildQuestionSections, selectQuestionOrder, shuffleArray } from './question-selection';
+import {
+	buildCompositeBlocks,
+	buildQuestionSections,
+	selectQuestionOrder,
+	servedUnitCount,
+	shuffleArray
+} from './question-selection';
 
 const pool = Array.from({ length: 10 }, (_, i) => `q${i}`);
 const questionPool = pool.map((id) => ({ id }));
@@ -156,6 +162,101 @@ describe('selectQuestionOrder with groups', () => {
 			)
 		);
 		expect(seen.size).toBeGreaterThan(1);
+	});
+});
+
+describe('selectQuestionOrder with composites', () => {
+	// Composite parent "c1" carries shared context; c1a/c1b are its
+	// sub-questions. The parent itself is never served.
+	const compositePool = [
+		{ id: 'q1' },
+		{ id: 'c1', type: 'composite' },
+		{ id: 'c1a', parentId: 'c1' },
+		{ id: 'c1b', parentId: 'c1' },
+		{ id: 'q2' }
+	];
+
+	it('serves sub-questions contiguously and never the parent', () => {
+		expect(selectQuestionOrder(compositePool, { shuffle: false })).toEqual([
+			'q1',
+			'c1a',
+			'c1b',
+			'q2'
+		]);
+	});
+
+	it('keeps the composite atomic under the global subset cap', () => {
+		// 3 units (q1, composite c1, q2); capping at 2 units either includes
+		// the whole composite or excludes it entirely.
+		const result = selectQuestionOrder(compositePool, { shuffle: false, subsetSize: 2 });
+		expect(result.includes('c1a')).toBe(result.includes('c1b'));
+		expect(result).not.toContain('c1');
+	});
+
+	it('counts a composite as one unit for servedUnitCount', () => {
+		expect(servedUnitCount(compositePool, { shuffle: false })).toBe(3);
+		expect(servedUnitCount(compositePool, { shuffle: false, subsetSize: 2 })).toBe(2);
+	});
+
+	it('treats composites as single units for group sampling', () => {
+		const pool = [
+			{ id: 'c1', type: 'composite', groupId: 'gA' },
+			{ id: 'c1a', parentId: 'c1' },
+			{ id: 'c1b', parentId: 'c1' },
+			{ id: 'a2', groupId: 'gA' }
+		];
+		// Group gA has 2 units (composite + a2); pickCount 1 serves exactly one.
+		const result = selectQuestionOrder(pool, {
+			shuffle: false,
+			groups: [{ id: 'gA', pickCount: 1 }]
+		});
+		const isComposite = result.includes('c1a');
+		if (isComposite) {
+			expect(result).toEqual(['c1a', 'c1b']);
+		} else {
+			expect(result).toEqual(['a2']);
+		}
+	});
+
+	it('drops composite parents that have no sub-questions', () => {
+		const pool = [{ id: 'c1', type: 'composite' }, { id: 'q1' }];
+		expect(selectQuestionOrder(pool, { shuffle: false })).toEqual(['q1']);
+		expect(servedUnitCount(pool, { shuffle: false })).toBe(1);
+	});
+
+	it('serves orphaned sub-questions as standalone when the parent is missing', () => {
+		const pool = [{ id: 'orphan', parentId: 'ghost' }, { id: 'q1' }];
+		expect(selectQuestionOrder(pool, { shuffle: false })).toEqual(['orphan', 'q1']);
+	});
+});
+
+describe('buildCompositeBlocks', () => {
+	it('groups sub-questions under their composite context', () => {
+		const questions = [
+			{ id: 'q1', parentId: null },
+			{ id: 'c1a', parentId: 'c1' },
+			{ id: 'c1b', parentId: 'c1' },
+			{ id: 'q2', parentId: null }
+		];
+		const contexts = [{ id: 'c1', text: 'Passage' }];
+		const blocks = buildCompositeBlocks(questions, contexts);
+		expect(blocks).toHaveLength(3);
+		expect(blocks[0]).toMatchObject({ id: 'q1', isComposite: false });
+		expect(blocks[1]).toMatchObject({
+			id: 'c1',
+			isComposite: true,
+			context: { id: 'c1', text: 'Passage' }
+		});
+		expect(blocks[1].questions.map((q) => q.id)).toEqual(['c1a', 'c1b']);
+		expect(blocks[2]).toMatchObject({ id: 'q2', isComposite: false });
+	});
+
+	it('degrades children to single blocks when the context is missing', () => {
+		const questions = [{ id: 'c1a', parentId: 'c1' }];
+		const blocks = buildCompositeBlocks(questions, []);
+		expect(blocks).toHaveLength(1);
+		expect(blocks[0].isComposite).toBe(false);
+		expect(blocks[0].questions.map((q) => q.id)).toEqual(['c1a']);
 	});
 });
 

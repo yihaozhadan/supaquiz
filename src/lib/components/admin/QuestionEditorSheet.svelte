@@ -23,7 +23,8 @@
 		ChevronDown
 	} from '@lucide/svelte';
 
-	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
+	type QuestionType =
+		'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering' | 'composite';
 
 	interface Option {
 		id: string;
@@ -46,6 +47,8 @@
 		maxScore?: number | null;
 		orderIndex?: number;
 		groupId?: string | null;
+		/** For sub-questions: id of the parent composite question. */
+		parentId?: string | null;
 	}
 
 	let {
@@ -53,13 +56,16 @@
 		quizId,
 		question = null,
 		orderIndex = 0,
-		groups = []
+		groups = [],
+		composites = []
 	}: {
 		open?: boolean;
 		quizId: string;
 		question?: QuestionData | null;
 		orderIndex?: number;
 		groups?: { id: string; name: string }[];
+		/** Composite questions that can parent a sub-question. */
+		composites?: { id: string; text: string }[];
 	} = $props();
 
 	const isEdit = $derived(!!question?.id);
@@ -67,6 +73,7 @@
 	// Form state
 	let type = $state<QuestionType>('mcq_single');
 	let groupId = $state<string>('none');
+	let parentId = $state<string>('none');
 	let text = $state('');
 	let explanation = $state('');
 	let codeSnippet = $state('');
@@ -106,7 +113,8 @@
 		{ value: 'mcq_multi', label: 'Multiple Choice' },
 		{ value: 'true_false', label: 'True / False' },
 		{ value: 'writing', label: 'Writing (Essay)' },
-		{ value: 'ordering', label: 'Ordering' }
+		{ value: 'ordering', label: 'Ordering' },
+		{ value: 'composite', label: 'Composite (shared context)' }
 	];
 
 	const typeBadgeVariant: Record<QuestionType, 'default' | 'secondary' | 'outline'> = {
@@ -114,7 +122,8 @@
 		mcq_multi: 'secondary',
 		true_false: 'outline',
 		writing: 'default',
-		ordering: 'secondary'
+		ordering: 'secondary',
+		composite: 'outline'
 	};
 
 	function orderingOptionsFor(question: QuestionData): Option[] {
@@ -141,6 +150,7 @@
 			if (question) {
 				type = question.type;
 				groupId = question.groupId ?? 'none';
+				parentId = question.parentId ?? 'none';
 				text = question.text;
 				explanation = question.explanation || '';
 				codeSnippet = question.codeSnippet || '';
@@ -208,6 +218,7 @@
 	function resetForm() {
 		type = 'mcq_single';
 		groupId = 'none';
+		parentId = 'none';
 		text = '';
 		explanation = '';
 		codeSnippet = '';
@@ -447,6 +458,7 @@
 			{/if}
 			<input type="hidden" name="orderIndex" value={orderIndex} />
 			<input type="hidden" name="groupId" value={groupId === 'none' ? '' : groupId} />
+			<input type="hidden" name="parentId" value={parentId === 'none' ? '' : parentId} />
 			<input type="hidden" name="options" value={optionsJson} />
 			<input type="hidden" name="correctAnswer" value={correctAnswerValue} />
 			{#if removeMedia}
@@ -460,7 +472,11 @@
 					type="single"
 					name="type"
 					value={type}
-					onValueChange={(v) => (type = v as QuestionType)}
+					onValueChange={(v) => {
+						type = v as QuestionType;
+						// Composite parents cannot themselves be sub-questions.
+						if (type === 'composite') parentId = 'none';
+					}}
 				>
 					<Select.Trigger id="question-type" class="w-full">
 						{typeOptions.find((t) => t.value === type)?.label}
@@ -473,8 +489,8 @@
 				</Select.Root>
 			</div>
 
-			<!-- Group Selector -->
-			{#if groups.length > 0}
+			<!-- Group Selector (composite parents may be grouped; sub-questions inherit the composite's group) -->
+			{#if groups.length > 0 && parentId === 'none'}
 				<div class="space-y-2">
 					<Label for="question-group">Group (optional)</Label>
 					<Select.Root type="single" value={groupId} onValueChange={(v) => (groupId = v)}>
@@ -491,21 +507,62 @@
 						</Select.Content>
 					</Select.Root>
 					<p class="text-xs text-muted-foreground">
-						Questions in a group may be randomly sampled per attempt based on the group's settings.
+						Questions and composite blocks in a group may be randomly sampled per attempt; a
+						composite counts as one item.
 					</p>
+				</div>
+			{/if}
+
+			<!-- Composite parent selector: attach this question as a sub-question -->
+			{#if type !== 'composite' && composites.length > 0}
+				<div class="space-y-2">
+					<Label for="question-parent">Composite parent (optional)</Label>
+					<Select.Root type="single" value={parentId} onValueChange={(v) => (parentId = v)}>
+						<Select.Trigger id="question-parent" class="w-full">
+							{parentId === 'none'
+								? 'Standalone question'
+								: (composites.find((c) => c.id === parentId)?.text ?? 'Standalone question')}
+						</Select.Trigger>
+						<Select.Content>
+							<Select.Item value="none">Standalone question</Select.Item>
+							{#each composites as composite (composite.id)}
+								<Select.Item value={composite.id}>
+									{composite.text.length > 60 ? composite.text.slice(0, 60) + '…' : composite.text}
+								</Select.Item>
+							{/each}
+						</Select.Content>
+					</Select.Root>
+					<p class="text-xs text-muted-foreground">
+						Sub-questions are always served together with their composite's shared context and count
+						as one question for sampling.
+					</p>
+				</div>
+			{/if}
+
+			{#if type === 'composite'}
+				<div
+					class="rounded-lg border border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+				>
+					This is a composite context block — a shared passage shown above its sub-questions. It has
+					no answer of its own. Add sub-questions and set their composite parent to this question.
 				</div>
 			{/if}
 
 			<!-- Question Text -->
 			<div class="space-y-2">
-				<Label for="question-text">Question Text <span class="text-destructive">*</span></Label>
+				<Label for="question-text">
+					{type === 'composite' ? 'Context text' : 'Question Text'}
+					<span class="text-destructive">*</span>
+				</Label>
 				<Textarea
 					id="question-text"
 					name="text"
 					bind:value={text}
-					rows={3}
+					rows={type === 'composite' ? 5 : 3}
 					required
-					placeholder="Enter your question..."
+					placeholder={type === 'composite'
+						? 'Shared passage or instructions shown above the sub-questions...'
+						: 'Enter your question...'}
 				/>
 			</div>
 
@@ -713,7 +770,7 @@
 				</div>
 			{/if}
 
-			{#if type !== 'writing'}
+			{#if type !== 'writing' && type !== 'composite'}
 				<!-- Points -->
 				<div class="space-y-2">
 					<Label for="question-score">Points</Label>

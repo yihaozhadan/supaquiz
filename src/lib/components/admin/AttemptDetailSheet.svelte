@@ -11,8 +11,10 @@
 		type WritingAnswerReview,
 		type WritingReviewInfo
 	} from '#lib/writing-review.ts';
+	import { buildCompositeBlocks } from '#lib/question-selection.ts';
 
-	type QuestionType = 'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering';
+	type QuestionType =
+		'mcq_single' | 'mcq_multi' | 'true_false' | 'writing' | 'ordering' | 'composite';
 
 	interface QuestionOption {
 		id?: string;
@@ -29,6 +31,8 @@
 		correctAnswer: unknown;
 		explanation: string | null;
 		orderIndex: number;
+		/** Set on sub-questions: id of the parent composite context row. */
+		parentId?: string | null;
 	}
 
 	interface AttemptDetailData {
@@ -187,6 +191,20 @@
 	let sortedQuestions = $derived(
 		[...(attempt?.questions ?? [])].sort((a, b) => a.orderIndex - b.orderIndex)
 	);
+	// Composite parents carry shared context (no answer of their own); their
+	// sub-questions render under a context card, matching the take page.
+	let questionBlocks = $derived(
+		buildCompositeBlocks(
+			sortedQuestions.filter((q) => q.type !== 'composite'),
+			sortedQuestions.filter((q) => q.type === 'composite')
+		)
+	);
+	// Display numbering counts answerable questions only.
+	let questionNumberById = $derived(
+		new Map(
+			sortedQuestions.filter((q) => q.type !== 'composite').map((q, i) => [q.id, i + 1] as const)
+		)
+	);
 	let percentage = $derived(
 		attempt
 			? finalPercentage({
@@ -206,6 +224,70 @@
 		return attempt?.reviews?.find((r) => r.questionId === questionId) ?? null;
 	}
 </script>
+
+{#snippet answerRow(q: DetailQuestion)}
+	{const answer = $derived(answersMap[q.id])}
+	{const correct = $derived(isAnswerCorrect(q, answer))}
+	{const review = $derived(q.type === 'writing' ? reviewFor(q.id) : null)}
+	<li class="rounded-lg border border-border p-3">
+		<div class="flex items-start justify-between gap-2">
+			<p class="text-sm font-medium text-foreground">
+				<span class="text-muted-foreground">{questionNumberById.get(q.id) ?? ''}.</span>
+				{q.text}
+			</p>
+			{#if review}
+				{#if review.status === 'graded'}
+					<Badge variant="default" class="shrink-0">
+						<Check class="mr-1 size-3" />{review.score} / {review.maxScore}
+					</Badge>
+				{:else}
+					<Badge variant="outline" class="shrink-0">
+						<Hourglass class="mr-1 size-3" />Pending review
+					</Badge>
+				{/if}
+			{:else if revealAnswers}
+				<Badge variant={correct ? 'default' : 'destructive'} class="shrink-0">
+					{#if correct}
+						<Check class="mr-1 size-3" />Correct
+					{:else}
+						<X class="mr-1 size-3" />Incorrect
+					{/if}
+				</Badge>
+			{/if}
+		</div>
+		{#if q.mediaUrl}
+			<div class="mt-2">
+				<QuestionMedia mediaUrl={q.mediaUrl} />
+			</div>
+		{/if}
+		<div class="mt-2 space-y-1 text-sm">
+			<div class="flex gap-2">
+				<span class="shrink-0 text-muted-foreground">Answer:</span>
+				<span class="text-foreground">{formatAnswer(q, answer)}</span>
+			</div>
+			{#if review?.feedback}
+				<div class="flex gap-2">
+					<span class="shrink-0 text-muted-foreground">Feedback:</span>
+					<span class="text-foreground">{review.feedback}</span>
+				</div>
+			{/if}
+			{#if q.type !== 'writing' && revealAnswers}
+				<div class="flex gap-2">
+					<span class="shrink-0 text-muted-foreground">Correct:</span>
+					<span class="font-medium text-foreground">
+						{formatCorrect(q)}
+					</span>
+				</div>
+				{#if q.explanation}
+					<div class="flex gap-2">
+						<span class="shrink-0 text-muted-foreground">Explanation:</span>
+						<span class="text-foreground">{q.explanation}</span>
+					</div>
+				{/if}
+			{/if}
+		</div>
+	</li>
+{/snippet}
 
 <Sheet.Root bind:open>
 	<Sheet.Content side="right" class="overflow-y-auto sm:max-w-xl">
@@ -280,72 +362,27 @@
 				<!-- Answer breakdown -->
 				<div class="space-y-4">
 					<h3 class="text-sm font-semibold text-foreground">Answer Breakdown</h3>
-					{#if sortedQuestions.length === 0}
+					{#if sortedQuestions.filter((q) => q.type !== 'composite').length === 0}
 						<p class="text-sm text-muted-foreground">No questions available for this quiz.</p>
 					{:else}
 						<ol class="space-y-4">
-							{#each sortedQuestions as q, i (q.id)}
-								{const answer = $derived(answersMap[q.id])}
-								{const correct = $derived(isAnswerCorrect(q, answer))}
-								{const review = $derived(q.type === 'writing' ? reviewFor(q.id) : null)}
-								<li class="rounded-lg border border-border p-3">
-									<div class="flex items-start justify-between gap-2">
-										<p class="text-sm font-medium text-foreground">
-											<span class="text-muted-foreground">{i + 1}.</span>
-											{q.text}
+							{#each questionBlocks as block (block.id)}
+								{#if block.isComposite && block.context}
+									<li class="rounded-lg border border-dashed border-border bg-muted/30 p-3">
+										<p class="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+											Shared context
 										</p>
-										{#if review}
-											{#if review.status === 'graded'}
-												<Badge variant="default" class="shrink-0">
-													<Check class="mr-1 size-3" />{review.score} / {review.maxScore}
-												</Badge>
-											{:else}
-												<Badge variant="outline" class="shrink-0">
-													<Hourglass class="mr-1 size-3" />Pending review
-												</Badge>
-											{/if}
-										{:else if revealAnswers}
-											<Badge variant={correct ? 'default' : 'destructive'} class="shrink-0">
-												{#if correct}
-													<Check class="mr-1 size-3" />Correct
-												{:else}
-													<X class="mr-1 size-3" />Incorrect
-												{/if}
-											</Badge>
-										{/if}
-									</div>
-									{#if q.mediaUrl}
-										<div class="mt-2">
-											<QuestionMedia mediaUrl={q.mediaUrl} />
-										</div>
-									{/if}
-									<div class="mt-2 space-y-1 text-sm">
-										<div class="flex gap-2">
-											<span class="shrink-0 text-muted-foreground">Answer:</span>
-											<span class="text-foreground">{formatAnswer(q, answer)}</span>
-										</div>
-										{#if review?.feedback}
-											<div class="flex gap-2">
-												<span class="shrink-0 text-muted-foreground">Feedback:</span>
-												<span class="text-foreground">{review.feedback}</span>
+										<p class="mt-1 text-sm text-foreground">{block.context.text}</p>
+										{#if block.context.mediaUrl}
+											<div class="mt-2">
+												<QuestionMedia mediaUrl={block.context.mediaUrl} />
 											</div>
 										{/if}
-										{#if q.type !== 'writing' && revealAnswers}
-											<div class="flex gap-2">
-												<span class="shrink-0 text-muted-foreground">Correct:</span>
-												<span class="font-medium text-foreground">
-													{formatCorrect(q)}
-												</span>
-											</div>
-											{#if q.explanation}
-												<div class="flex gap-2">
-													<span class="shrink-0 text-muted-foreground">Explanation:</span>
-													<span class="text-foreground">{q.explanation}</span>
-												</div>
-											{/if}
-										{/if}
-									</div>
-								</li>
+									</li>
+								{/if}
+								{#each block.questions as q (q.id)}
+									{@render answerRow(q)}
+								{/each}
 							{/each}
 						</ol>
 					{/if}

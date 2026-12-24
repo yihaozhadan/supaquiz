@@ -66,6 +66,7 @@ beforeAll(() => {
 			code_snippet text,
 			score integer DEFAULT 1 NOT NULL,
 			max_score integer,
+			parent_id text,
 			order_index integer NOT NULL
 		);
 	`);
@@ -176,6 +177,83 @@ describe('question groups', () => {
 			})
 		);
 		expect(foreign.success).toBe(false);
+	});
+
+	it('assigns a composite parent to a group without grouping its sub-questions', async () => {
+		const q = await seedQuiz();
+		const [g] = await db
+			.insert(questionGroup)
+			.values({ quizId: q.id, name: 'Reading', orderIndex: 0 })
+			.returning();
+
+		const parent = await createQuestion(
+			questionFormData({
+				quizId: q.id,
+				groupId: g.id,
+				type: 'composite',
+				text: 'Shared passage',
+				orderIndex: '0'
+			})
+		);
+		expect(parent.success).toBe(true);
+		if (parent.success) expect(parent.question?.groupId).toBe(g.id);
+
+		const child = await createQuestion(
+			questionFormData({
+				quizId: q.id,
+				parentId: parent.success ? (parent.question?.id ?? '') : '',
+				type: 'writing',
+				text: 'Sub-question',
+				maxScore: '5',
+				orderIndex: '1'
+			})
+		);
+		expect(child.success).toBe(true);
+		if (child.success) {
+			expect(child.question?.parentId).toBe(parent.success ? parent.question?.id : null);
+			expect(child.question?.groupId).toBeNull();
+		}
+	});
+
+	it('keeps composite group membership when reordering questions', async () => {
+		const q = await seedQuiz();
+		const [g] = await db
+			.insert(questionGroup)
+			.values({ quizId: q.id, name: 'Composites', orderIndex: 0 })
+			.returning();
+
+		const parent = await createQuestion(
+			questionFormData({
+				quizId: q.id,
+				groupId: g.id,
+				type: 'composite',
+				text: 'Passage A',
+				orderIndex: '0'
+			})
+		);
+		const child = await createQuestion(
+			questionFormData({
+				quizId: q.id,
+				parentId: parent.success ? (parent.question?.id ?? '') : '',
+				type: 'writing',
+				text: 'Sub A',
+				orderIndex: '1'
+			})
+		);
+		expect(parent.success && child.success).toBe(true);
+		if (!parent.success || !child.success || !parent.question || !child.question) return;
+
+		const result = await reorderQuestions(q.id, [
+			{ id: child.question.id, groupId: g.id, parentId: parent.question.id },
+			{ id: parent.question.id, groupId: g.id, parentId: null }
+		]);
+		expect(result.success).toBe(true);
+
+		const rows = await db.query.question.findMany({ where: eq(question.quizId, q.id) });
+		const byId = new Map(rows.map((row) => [row.id, row]));
+		expect(byId.get(parent.question.id)?.groupId).toBe(g.id);
+		expect(byId.get(child.question.id)?.groupId).toBeNull();
+		expect(byId.get(child.question.id)?.parentId).toBe(parent.question.id);
 	});
 
 	it('deleting a group unassigns its questions instead of deleting them', async () => {

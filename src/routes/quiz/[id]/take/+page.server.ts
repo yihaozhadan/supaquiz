@@ -13,7 +13,11 @@ import { clearSessionQuestions, resolveSessionQuestions } from '#lib/server/sess
 import { clearDraft, getDraft } from '#lib/server/draft-store.ts';
 import { savePreviewAttempt } from '#lib/server/preview-store.ts';
 import { verifySession } from '#lib/server/auth.ts';
-import { buildQuestionSections, type SectionGroup } from '#lib/question-selection.ts';
+import {
+	buildCompositeBlocks,
+	buildQuestionSections,
+	type SectionGroup
+} from '#lib/question-selection.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 function seededShuffle<T>(items: T[], seed: string): T[] {
@@ -88,6 +92,7 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 				text: normalized.text,
 				mediaUrl: normalized.mediaUrl,
 				groupId: normalized.groupId,
+				parentId: normalized.parentId,
 				options:
 					normalized.type === 'ordering' && optionItems
 						? shuffleOrderingOptions(
@@ -100,7 +105,29 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 			};
 		});
 
-	// In "all on one page" mode, questions of the same group are rendered as a
+	// Composite contexts for the served sub-questions: the parent rows are
+	// not part of the served order (they carry no answer), so they are
+	// looked up separately and attached to their blocks.
+	const servedParentIds = new Set(
+		orderedQuestions.map((q) => q.parentId).filter((id): id is string => id != null)
+	);
+	const compositeContexts = [...servedParentIds].flatMap((id) => {
+		const q = questionsById.get(id);
+		if (!q || q.type !== 'composite') return [];
+		const normalized = normalizeQuestion(q);
+		return [
+			{
+				id: normalized.id,
+				text: normalized.text,
+				mediaUrl: normalized.mediaUrl,
+				groupId: normalized.groupId,
+				codeSnippet: normalized.codeSnippet
+			}
+		];
+	});
+	const blocks = buildCompositeBlocks(orderedQuestions, compositeContexts);
+
+	// In "all on one page" mode, blocks of the same group are rendered as a
 	// section so the group stays together on the page (ungrouped first, then
 	// groups in configured order). null falls back to the flat list.
 	const groups = await db.query.questionGroup.findMany({
@@ -109,7 +136,7 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 	});
 	const sections =
 		quizData.questionDisplayMode === 'all_on_one_page'
-			? buildQuestionSections(orderedQuestions, groups)
+			? buildQuestionSections(blocks, groups)
 			: null;
 	// Group metadata is always served so the take page can show each question's
 	// group name/description. In one-at-a-time mode there are no sections, so
@@ -133,6 +160,7 @@ export const load: PageServerLoad = async ({ params, cookies, url }) => {
 		},
 		preview: session.preview === true,
 		questions: orderedQuestions,
+		blocks,
 		sections,
 		groups: groupInfo,
 		startedAt: session.startedAt,

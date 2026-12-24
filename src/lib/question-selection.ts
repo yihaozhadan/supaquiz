@@ -17,6 +17,15 @@ export function shuffleArray<T>(items: readonly T[]): T[] {
 export interface AttemptQuestion {
 	id: string;
 	groupId?: string | null;
+	/**
+	 * Set on sub-questions of a composite: the id of the parent `composite`
+	 * question carrying the shared context. Children always serve together
+	 * with their composite, which counts as a single unit for sampling,
+	 * shuffling, and the per-attempt subset cap.
+	 */
+	parentId?: string | null;
+	/** Question type; only `composite` parents get special handling. */
+	type?: string;
 }
 
 /** Per-group sampling configuration. */
@@ -36,7 +45,8 @@ export interface QuestionOrderOptions {
 	 * When set and smaller than the served pool, a random subset of this many
 	 * questions is served each attempt. Applied after per-group sampling, so
 	 * it caps the combined pool of ungrouped questions and group samples.
-	 * Null/undefined or values >= the pool size serve every question.
+	 * A composite question counts as one item. Null/undefined or values >=
+	 * the pool size serve every question.
 	 */
 	subsetSize?: number | null;
 	/**
@@ -48,48 +58,133 @@ export interface QuestionOrderOptions {
 }
 
 /**
- * Build the ordered list of question ids for one attempt.
- * Sampling is always uniform-random; the order of the served questions
- * follows the pool order unless `shuffle` is enabled.
+ * A composite question and its sub-questions, treated as one atomic unit
+ * for sampling and ordering. `members` holds the served question ids in
+ * display order: for a composite these are its sub-question ids (the parent
+ * context row itself is not answerable and is never served); for a regular
+ * question it is just the question's own id.
  */
-export function selectQuestionOrder(
-	questions: readonly AttemptQuestion[],
+interface QuestionUnit {
+	/** Id of the unit's anchor: the composite parent id, or the question id. */
+	id: string;
+	groupId: string | null;
+	members: string[];
+}
+
+/**
+ * Group the pool into serving units. Sub-questions (parentId pointing at a
+ * composite question in the pool) are folded into their parent's unit and
+ * never form units of their own; composite parents with no sub-questions
+ * serve nothing and are dropped. Orphaned sub-questions whose parent is
+ * missing or not a composite fall back to standalone units.
+ */
+function buildUnits(questions: readonly AttemptQuestion[]): QuestionUnit[] {
+	const byId = new Map(questions.map((q) => [q.id, q]));
+	const childrenByParent = new Map<string, AttemptQuestion[]>();
+	const roots: AttemptQuestion[] = [];
+
+	for (const q of questions) {
+		const parent = q.parentId != null ? byId.get(q.parentId) : undefined;
+		if (parent && parent.parentId == null && parent.type === 'composite') {
+			const list = childrenByParent.get(parent.id) ?? [];
+			list.push(q);
+			childrenByParent.set(parent.id, list);
+		} else {
+			roots.push(q);
+		}
+	}
+
+	const units: QuestionUnit[] = [];
+	for (const root of roots) {
+		if (root.type === 'composite') {
+			const children = childrenByParent.get(root.id) ?? [];
+			if (children.length === 0) continue;
+			units.push({
+				id: root.id,
+				groupId: root.groupId ?? null,
+				members: children.map((c) => c.id)
+			});
+		} else {
+			units.push({ id: root.id, groupId: root.groupId ?? null, members: [root.id] });
+		}
+	}
+	return units;
+}
+
+/**
+ * Apply group sampling, the global subset cap, and shuffling to the unit
+ * pool, returning the selected units in serving order.
+ */
+function selectUnits(
+	units: readonly QuestionUnit[],
 	options: QuestionOrderOptions
-): string[] {
-	let ids = questions.map((q) => q.id);
+): QuestionUnit[] {
+	let selected = [...units];
 
 	const groups = options.groups ?? [];
 	if (groups.length > 0) {
 		const groupById = new Map(groups.map((g) => [g.id, g]));
 		const included = new Set<string>();
 
-		// Ungrouped questions (or ones pointing at an unknown group) always serve.
-		for (const q of questions) {
-			if (q.groupId == null || !groupById.has(q.groupId)) included.add(q.id);
+		// Ungrouped units (or ones pointing at an unknown group) always serve.
+		for (const unit of units) {
+			if (unit.groupId == null || !groupById.has(unit.groupId)) included.add(unit.id);
 		}
 
 		for (const group of groups) {
-			const memberIds = questions.filter((q) => q.groupId === group.id).map((q) => q.id);
+			const memberUnits = units.filter((u) => u.groupId === group.id);
 			const pick = group.pickCount;
-			if (pick != null && pick > 0 && pick < memberIds.length) {
-				for (const id of shuffleArray(memberIds).slice(0, pick)) included.add(id);
+			if (pick != null && pick > 0 && pick < memberUnits.length) {
+				for (const unit of shuffleArray(memberUnits).slice(0, pick)) included.add(unit.id);
 			} else {
-				for (const id of memberIds) included.add(id);
+				for (const unit of memberUnits) included.add(unit.id);
 			}
 		}
 
-		ids = ids.filter((id) => included.has(id));
+		selected = units.filter((u) => included.has(u.id));
 	}
 
 	const subset = options.subsetSize;
-	if (subset != null && subset > 0 && subset < ids.length) {
-		const sampled = new Set(shuffleArray(ids).slice(0, subset));
-		ids = ids.filter((id) => sampled.has(id));
+	if (subset != null && subset > 0 && subset < selected.length) {
+		const sampled = new Set(
+			shuffleArray(selected)
+				.slice(0, subset)
+				.map((u) => u.id)
+		);
+		selected = selected.filter((u) => sampled.has(u.id));
 	}
 	if (options.shuffle) {
-		ids = shuffleArray(ids);
+		selected = shuffleArray(selected);
 	}
-	return ids;
+	return selected;
+}
+
+/**
+ * Build the ordered list of question ids for one attempt.
+ * Sampling is always uniform-random; the order of the served questions
+ * follows the pool order unless `shuffle` is enabled. Composite questions
+ * are atomic: either all of their sub-questions are served (contiguously,
+ * in configured order, right where the composite sits) or none are. The
+ * returned ids are the answerable questions only — composite parent rows
+ * carry context, not answers, and are never included.
+ */
+export function selectQuestionOrder(
+	questions: readonly AttemptQuestion[],
+	options: QuestionOrderOptions
+): string[] {
+	return selectUnits(buildUnits(questions), options).flatMap((unit) => unit.members);
+}
+
+/**
+ * How many serving units an attempt produces, computed without expanding
+ * them. Mirrors {@link selectQuestionOrder}: a composite counts as one
+ * unit regardless of how many sub-questions it has.
+ */
+export function servedUnitCount(
+	questions: readonly AttemptQuestion[],
+	options: QuestionOrderOptions
+): number {
+	return selectUnits(buildUnits(questions), options).length;
 }
 
 /**
@@ -100,6 +195,73 @@ export interface SectionGroup {
 	name: string;
 	description: string | null;
 	pinDescription: boolean;
+}
+
+/**
+ * One renderable block on the take page: either a single question or a
+ * composite (shared context plus its sub-questions). `id` is the question
+ * id for singles and the composite parent's id for composites; `groupId`
+ * is the group the block belongs to (a composite takes its parent's).
+ */
+export interface QuestionBlock<Q, C = unknown> {
+	id: string;
+	groupId: string | null;
+	/** The composite context row; null for single questions. */
+	context: C | null;
+	/** Sub-questions of a composite, or the single question itself. */
+	questions: Q[];
+	isComposite: boolean;
+}
+
+/**
+ * Group an ordered list of served questions into take-page blocks. The
+ * input must be in serving order (composite sub-questions contiguous).
+ * `contexts` maps composite parent id -> context payload; sub-questions
+ * whose context is missing degrade to single-question blocks.
+ */
+export function buildCompositeBlocks<
+	Q extends { id: string; parentId?: string | null; groupId?: string | null },
+	C extends { id: string; groupId?: string | null }
+>(questions: readonly Q[], contexts: ReadonlyMap<string, C> | readonly C[]): QuestionBlock<Q, C>[] {
+	const contextById: ReadonlyMap<string, C> =
+		contexts instanceof Map
+			? contexts
+			: new Map((contexts as readonly C[]).map((c) => [c.id, c] as const));
+	const childrenByParent = new Map<string, Q[]>();
+	for (const q of questions) {
+		if (q.parentId != null && contextById.has(q.parentId)) {
+			const list = childrenByParent.get(q.parentId) ?? [];
+			list.push(q);
+			childrenByParent.set(q.parentId, list);
+		}
+	}
+
+	const emitted = new Set<string>();
+	const blocks: QuestionBlock<Q, C>[] = [];
+	for (const q of questions) {
+		const parentId = q.parentId ?? null;
+		const context = parentId != null ? contextById.get(parentId) : undefined;
+		if (context) {
+			if (emitted.has(context.id)) continue;
+			emitted.add(context.id);
+			blocks.push({
+				id: context.id,
+				groupId: context.groupId ?? null,
+				context,
+				questions: childrenByParent.get(context.id) ?? [],
+				isComposite: true
+			});
+		} else {
+			blocks.push({
+				id: q.id,
+				groupId: q.groupId ?? null,
+				context: null,
+				questions: [q],
+				isComposite: false
+			});
+		}
+	}
+	return blocks;
 }
 
 /**
@@ -159,7 +321,9 @@ export function buildQuestionSections<
  * How many questions an attempt serves, computed from aggregate counts only
  * (no id list needed). Mirrors the sampling rules of selectQuestionOrder:
  * ungrouped questions always serve, each group contributes min(pick, size),
- * and the global subset caps the combined pool.
+ * and the global subset caps the combined pool. Counts are in serving
+ * units — a composite question counts as one regardless of its
+ * sub-question count.
  */
 export function servedQuestionCount(params: {
 	/** Ungrouped questions, plus any pointing at groups not listed below. */
