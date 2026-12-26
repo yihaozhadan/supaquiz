@@ -2,6 +2,7 @@
 	import { type SubmitFunction } from '$app/forms';
 	import { enhanceAttachment } from '#lib/enhance-attachment.ts';
 	import { refreshAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
 	import * as Sheet from '#lib/components/ui/sheet/index.ts';
 	import { Button } from '#lib/components/ui/button/index.ts';
 	import { Input } from '#lib/components/ui/input/index.ts';
@@ -10,6 +11,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { DEFAULT_QUESTION_SCORE, DEFAULT_WRITING_MAX_SCORE } from '#lib/constants.ts';
+	import { mediaKind } from '#lib/media.ts';
 	import {
 		Plus,
 		Trash2,
@@ -20,7 +22,11 @@
 		Code,
 		Link,
 		ChevronUp,
-		ChevronDown
+		ChevronDown,
+		FileAudio,
+		FileVideo,
+		File as FileIcon,
+		Images
 	} from '@lucide/svelte';
 
 	type QuestionType =
@@ -51,13 +57,26 @@
 		parentId?: string | null;
 	}
 
+	/** A file-library entry that can be picked as question media. */
+	interface LibraryItem {
+		key: string;
+		name: string;
+		/** Value stored in `question.mediaUrl` when picked. */
+		mediaUrl: string;
+		kind: 'image' | 'audio' | 'video' | 'other';
+		folder: string | null;
+		quizTitle: string | null;
+		source?: 'upload' | 'external';
+	}
+
 	let {
 		open = $bindable(false),
 		quizId,
 		question = null,
 		orderIndex = 0,
 		groups = [],
-		composites = []
+		composites = [],
+		library = []
 	}: {
 		open?: boolean;
 		quizId: string;
@@ -66,6 +85,8 @@
 		groups?: { id: string; name: string }[];
 		/** Composite questions that can parent a sub-question. */
 		composites?: { id: string; text: string }[];
+		/** File library entries offered by the media picker. */
+		library?: LibraryItem[];
 	} = $props();
 
 	const isEdit = $derived(!!question?.id);
@@ -84,6 +105,7 @@
 	/** Max points for writing questions; kept as a string for the number input. */
 	let maxScoreInput = $state(String(DEFAULT_WRITING_MAX_SCORE));
 	let mediaUrl = $state<string | null>(null);
+	let mediaUrlInput = $state('');
 	let mediaFileName = $state<string | null>(null);
 	let mediaFile = $state<File | null>(null);
 	let removeMedia = $state(false);
@@ -93,6 +115,8 @@
 	let isSubmitting = $state(false);
 	let submitError = $state<string | null>(null);
 	let fileInput = $state<HTMLInputElement | null>(null);
+	let libraryOpen = $state(false);
+	let libraryQuery = $state('');
 
 	const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50MB
 	const ALLOWED_MIME_TYPES = [
@@ -155,6 +179,7 @@
 				explanation = question.explanation || '';
 				codeSnippet = question.codeSnippet || '';
 				mediaUrl = question.mediaUrl || null;
+				mediaUrlInput = question.mediaUrl || '';
 				mediaFileName = question.mediaUrl ? question.mediaUrl.split('/').pop() || null : null;
 				mediaFile = null;
 				removeMedia = false;
@@ -230,6 +255,7 @@
 		scoreInput = String(DEFAULT_QUESTION_SCORE);
 		maxScoreInput = String(DEFAULT_WRITING_MAX_SCORE);
 		mediaUrl = null;
+		mediaUrlInput = '';
 		mediaFileName = null;
 		mediaFile = null;
 		removeMedia = false;
@@ -286,18 +312,18 @@
 		mediaFile = file;
 		mediaFileName = file.name;
 		mediaUrl = null; // preview will be replaced
+		mediaUrlInput = '';
 		removeMedia = false;
 		imageLoadError = false;
 	}
 
-	function handleMediaUrlChange(e: Event) {
-		const input = e.currentTarget as HTMLInputElement;
-		const value = input.value.trim();
+	function handleMediaUrlChange() {
+		const value = mediaUrlInput.trim();
 		mediaError = null;
 		imageLoadError = false;
 
 		if (!value) {
-			input.value = '';
+			mediaUrlInput = '';
 			mediaUrl = null;
 			mediaFileName = null;
 			if (question?.mediaUrl) removeMedia = true;
@@ -306,10 +332,11 @@
 
 		if (!/^https?:\/\//i.test(value) && !value.startsWith('/')) {
 			mediaError = 'Enter a valid http(s) URL';
+			mediaUrlInput = mediaUrl ?? '';
 			return;
 		}
 
-		input.value = value;
+		mediaUrlInput = value;
 		mediaUrl = value;
 		mediaFileName = value.split(/[?#]/)[0].split('/').pop() || value;
 		mediaFile = null;
@@ -345,6 +372,7 @@
 		mediaFile = null;
 		mediaFileName = null;
 		mediaUrl = null;
+		mediaUrlInput = '';
 		mediaError = null;
 		imageLoadError = false;
 		if (fileInput) {
@@ -355,9 +383,45 @@
 		}
 	}
 
+	const libraryKindIcons: Record<LibraryItem['kind'], typeof FileImage> = {
+		image: FileImage,
+		audio: FileAudio,
+		video: FileVideo,
+		other: FileIcon
+	};
+
+	const filteredLibrary = $derived.by(() => {
+		const q = libraryQuery.toLowerCase().trim();
+		const list = !q
+			? library
+			: library.filter(
+					(e) =>
+						e.name.toLowerCase().includes(q) ||
+						e.mediaUrl.toLowerCase().includes(q) ||
+						(e.folder ?? '').toLowerCase().includes(q) ||
+						(e.quizTitle ?? '').toLowerCase().includes(q)
+				);
+		return list.map((e) => ({ ...e, icon: libraryKindIcons[e.kind] }));
+	});
+
+	function applyLibraryEntry(entry: LibraryItem) {
+		mediaUrl = entry.mediaUrl;
+		mediaUrlInput = entry.mediaUrl;
+		mediaFileName = entry.name;
+		mediaFile = null;
+		removeMedia = false;
+		mediaError = null;
+		imageLoadError = false;
+		libraryOpen = false;
+		libraryQuery = '';
+		if (fileInput) {
+			fileInput.value = '';
+		}
+	}
+
 	const mediaIsImage = $derived(
 		(mediaFile && mediaFile.type.startsWith('image/')) ||
-			(mediaUrl && !mediaFile && /\.(jpg|jpeg|png|gif|webp)$/i.test(mediaUrl.split(/[?#]/)[0]))
+			(mediaUrl && !mediaFile && mediaKind(mediaUrl) === 'image')
 	);
 
 	const correctAnswerValue = $derived.by(() => {
@@ -464,6 +528,9 @@
 			{#if removeMedia}
 				<input type="hidden" name="removeMedia" value="on" />
 			{/if}
+			<!-- The visible URL input is unbound from the form; submit the
+			     validated mediaUrl so library picks and URL edits stay in sync. -->
+			<input type="hidden" name="mediaUrl" value={mediaUrl ?? ''} />
 
 			<!-- Type Selector -->
 			<div class="space-y-2">
@@ -890,20 +957,93 @@
 						<div class="relative">
 							<Link class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
-								type="url"
-								name="mediaUrl"
-								value={mediaUrl ?? ''}
+								type="text"
+								bind:value={mediaUrlInput}
 								onchange={handleMediaUrlChange}
-								placeholder="https://example.com/image.png"
+								placeholder="https://example.com/image.png or /images/…"
 								class="pl-9"
 								aria-label="Media URL"
 							/>
 						</div>
 						<p class="text-xs text-muted-foreground">
-							Or paste a URL to use media hosted on another server.
+							Or paste a URL or library path (e.g. /images/…) to use existing media.
 						</p>
 					</div>
 				{/if}
+				<!-- File library picker: choose an uploaded file or a registered
+				     external URL from the media library. -->
+				<div class="space-y-2">
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						class="w-full cursor-pointer"
+						onclick={() => (libraryOpen = !libraryOpen)}
+						aria-expanded={libraryOpen}
+					>
+						<Images class="size-4" />
+						{libraryOpen ? 'Hide library' : 'Browse file library'}
+					</Button>
+					{#if libraryOpen}
+						<div class="rounded-lg border border-border bg-muted/20 p-3">
+							{#if library.length === 0}
+								<p class="py-4 text-center text-xs text-muted-foreground">
+									The library is empty. Upload files or register external URLs on the
+									<a href={resolve('/admin/files')} class="text-primary underline">Files</a> page.
+								</p>
+							{:else}
+								<Input
+									type="text"
+									bind:value={libraryQuery}
+									placeholder="Search library..."
+									class="mb-2 h-8 text-sm"
+									aria-label="Search file library"
+								/>
+								<div
+									class="grid max-h-56 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4"
+									role="listbox"
+									aria-label="File library"
+								>
+									{#each filteredLibrary as entry (entry.key)}
+										<button
+											type="button"
+											role="option"
+											aria-selected={mediaUrl === entry.mediaUrl}
+											onclick={() => applyLibraryEntry(entry)}
+											class="group flex cursor-pointer flex-col overflow-hidden rounded-md border bg-background text-left transition-colors {mediaUrl ===
+											entry.mediaUrl
+												? 'border-primary ring-1 ring-primary'
+												: 'border-border hover:border-primary/50'}"
+											title={entry.mediaUrl}
+										>
+											<span
+												class="flex aspect-video w-full items-center justify-center overflow-hidden bg-muted"
+											>
+												{#if entry.kind === 'image'}
+													<img
+														src={entry.mediaUrl}
+														alt={entry.name}
+														loading="lazy"
+														class="h-full w-full object-cover"
+													/>
+												{:else}
+													<entry.icon class="size-6 text-muted-foreground" />
+												{/if}
+											</span>
+											<span class="w-full truncate px-1.5 py-1 text-xs text-foreground">
+												{entry.name}
+											</span>
+										</button>
+									{:else}
+										<p class="col-span-full py-3 text-center text-xs text-muted-foreground">
+											No library entries match "{libraryQuery}".
+										</p>
+									{/each}
+								</div>
+							{/if}
+						</div>
+					{/if}
+				</div>
 				{#if mediaError}
 					<p role="alert" class="text-xs text-destructive">{mediaError}</p>
 				{/if}
