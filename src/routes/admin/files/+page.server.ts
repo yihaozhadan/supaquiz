@@ -47,6 +47,8 @@ export const load: PageServerLoad = async () => {
 			kind: f.kind,
 			mimeType: f.mimeType,
 			url: f.url,
+			publicUrl: f.publicUrl,
+			uuid: f.uuid,
 			folder: f.folder ?? defaultFolder(f, quizTitle),
 			folderExplicit: f.folder !== null,
 			quizId: f.quizId,
@@ -91,14 +93,13 @@ export const actions: Actions = {
 				return fail(400, { error: 'No file selected' });
 			}
 
-			const mediaUrl = await saveLibraryMedia(file);
+			const { relativePath } = await saveLibraryMedia(file);
 			const name = (formData.get('name') as string | null)?.trim() || file.name;
 			const note = (formData.get('note') as string | null) ?? '';
 			const folder = (formData.get('folder') as string | null) ?? '';
 
-			// mediaUrl is `/uploads/library/<uuid>.<ext>`; the entry key uses the
-			// DATA_DIR-relative path without the leading slash.
-			const entryKey = uploadEntryKey(mediaUrl.replace(/^\/+/, ''));
+			// The entry key uses the DATA_DIR-relative path without the leading slash.
+			const entryKey = uploadEntryKey(relativePath);
 			await setEntryMeta(entryKey, { name, note, folder });
 
 			return { success: true, message: 'File uploaded to the library' };

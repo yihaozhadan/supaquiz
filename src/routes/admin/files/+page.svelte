@@ -32,7 +32,9 @@
 		Upload,
 		X,
 		ArrowUp,
-		ArrowDown
+		ArrowDown,
+		Copy,
+		Check
 	} from '@lucide/svelte';
 
 	let { data, form } = $props();
@@ -57,6 +59,8 @@
 		kind: FileKind;
 		mimeType: string;
 		url: string | null;
+		publicUrl: string | null;
+		uuid: string | null;
 		folder: string;
 		folderExplicit: boolean;
 		quizId: string | null;
@@ -190,19 +194,35 @@
 		return sortDir === 'asc' ? cmp : -cmp;
 	}
 
+	function matchesSearch(f: FileItem, q: string): boolean {
+		if (
+			f.name.toLowerCase().includes(q) ||
+			(f.quizTitle ?? '').toLowerCase().includes(q) ||
+			f.folder.toLowerCase().includes(q) ||
+			f.relativePath.toLowerCase().includes(q) ||
+			(f.publicUrl ?? '').toLowerCase().includes(q) ||
+			(f.uuid ?? '').toLowerCase().includes(q)
+		) {
+			return true;
+		}
+		// UUIDs paste with or without dashes — compare dash-insensitive when the
+		// query looks like a (partial) hex uuid.
+		if (f.uuid && /^[0-9a-f-]{4,}$/i.test(q)) {
+			const compactQ = q.replace(/-/g, '').toLowerCase();
+			if (f.uuid.replace(/-/g, '').toLowerCase().includes(compactQ)) return true;
+		}
+		return false;
+	}
+
 	let filteredFiles = $derived(
 		data.files
 			.filter((f) => {
 				const q = searchQuery.toLowerCase().trim();
-				const matchesSearch =
-					!q ||
-					f.name.toLowerCase().includes(q) ||
-					(f.quizTitle ?? '').toLowerCase().includes(q) ||
-					f.folder.toLowerCase().includes(q);
+				const searchMatches = !q || matchesSearch(f, q);
 				const matchesQuiz = quizFilter === 'all' || f.quizId === quizFilter;
 				const matchesKind = kindFilter === 'all' || f.kind === kindFilter;
 				const matchesFolder = folderFilter === 'all' || f.folder === folderFilter;
-				return matchesSearch && matchesQuiz && matchesKind && matchesFolder;
+				return searchMatches && matchesQuiz && matchesKind && matchesFolder;
 			})
 			.sort(compareFiles)
 	);
@@ -255,6 +275,20 @@
 
 	function previewUrl(f: FileItem): string {
 		return f.source === 'external' && f.url ? f.url : rawUrl(f);
+	}
+
+	let copiedPublicUrl = $state(false);
+
+	async function copyPublicUrl() {
+		const url = fileToEdit?.publicUrl;
+		if (!url) return;
+		try {
+			await navigator.clipboard.writeText(url);
+			copiedPublicUrl = true;
+			setTimeout(() => (copiedPublicUrl = false), 1500);
+		} catch {
+			toasts.error('Failed to copy URL');
+		}
 	}
 
 	function handleDeleteClick(file: FileItem) {
@@ -330,7 +364,7 @@
 		<Search class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
 		<Input
 			type="text"
-			placeholder="Search files..."
+			placeholder="Search name, folder, quiz, or UUID..."
 			class="pl-9"
 			bind:value={searchQuery}
 			oninput={() => {
@@ -727,6 +761,30 @@
 			<p class="mt-1 truncate text-sm text-muted-foreground" title={fileToEdit?.url ?? ''}>
 				{fileToEdit?.source === 'external' ? fileToEdit?.url : fileToEdit?.relativePath}
 			</p>
+			{#if fileToEdit?.publicUrl}
+				<div class="mt-1 flex items-center gap-1.5">
+					<code
+						class="min-w-0 flex-1 truncate rounded bg-muted px-1.5 py-0.5 text-xs"
+						title={fileToEdit.publicUrl}
+					>
+						{fileToEdit.publicUrl}
+					</code>
+					<Button
+						variant="ghost"
+						size="icon-sm"
+						class="shrink-0 cursor-pointer"
+						onclick={copyPublicUrl}
+						aria-label="Copy public URL"
+						title="Copy public URL"
+					>
+						{#if copiedPublicUrl}
+							<Check class="size-3.5 text-green-600" />
+						{:else}
+							<Copy class="size-3.5" />
+						{/if}
+					</Button>
+				</div>
+			{/if}
 			<form
 				method="POST"
 				action="?/updateMeta"

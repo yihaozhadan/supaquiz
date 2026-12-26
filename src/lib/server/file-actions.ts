@@ -6,7 +6,7 @@ import { db } from './db';
 import { quiz, question } from './db/schema';
 import { inArray } from 'drizzle-orm';
 import { EXT_TO_MIME, type FileKind } from './mime-types';
-import { mediaKind } from '../media';
+import { isMediaUuid, mediaKind, mediaReferenceKey, publicMediaPath } from '../media';
 import {
 	listExternalMedia,
 	getFolderAssignments,
@@ -47,6 +47,10 @@ export interface FileEntry {
 	mimeType: string;
 	/** External http(s) URL; null for uploaded files. */
 	url: string | null;
+	/** Public URL path (`/images/<uuid>` etc.) for uploaded files; null otherwise. */
+	publicUrl: string | null;
+	/** File uuid (basename of `<uuid>.<ext>`); the entry id for external files. */
+	uuid: string | null;
 	/** User-assigned folder name, or null when the entry uses its default folder. */
 	folder: string | null;
 	/** Quiz id parsed from the upload path, if present. */
@@ -110,15 +114,27 @@ export async function listFiles(): Promise<FileEntry[]> {
 		getEntryMeta()
 	]);
 
-	// Build a set of referenced media values: uploaded files are referenced by
-	// their DATA_DIR-relative path, external entries by their full URL.
+	// Build a set of referenced media keys: local files key on their uuid
+	// filename (so legacy `/uploads/...` paths and public `/images/...` paths
+	// match), external entries key on their URL.
 	const referenced = new Set<string>();
 	for (const q of questions) {
 		if (!q.mediaUrl) continue;
-		// mediaUrl is stored as `/uploads/...` or an http(s) URL; normalize the
-		// uploads form to a relative POSIX path for comparison.
-		referenced.add(q.mediaUrl.replace(/^\/+/, ''));
+		referenced.add(mediaReferenceKey(q.mediaUrl));
 	}
+
+	// File uuid when the basename is `<uuid>.<ext>`, else null.
+	const uuidOf = (baseName: string) => {
+		const dot = baseName.lastIndexOf('.');
+		const stem = dot > 0 ? baseName.slice(0, dot) : baseName;
+		return isMediaUuid(stem) ? stem.toLowerCase() : null;
+	};
+	// Reference key for an uploaded file: its uuid when present, otherwise its
+	// DATA_DIR-relative path — matching mediaReferenceKey on the question side.
+	const fileKey = (relToData: string, baseName: string) => {
+		const uuid = uuidOf(baseName);
+		return uuid ? `uuid:${uuid}` : relToData;
+	};
 
 	const entries: FileEntry[] = [];
 	for (const abs of filePaths) {
@@ -148,6 +164,7 @@ export async function listFiles(): Promise<FileEntry[]> {
 
 		const key = uploadEntryKey(relToData);
 		const meta = entryMeta[key];
+		const fileUuid = uuidOf(name);
 		entries.push({
 			key,
 			source: 'upload',
@@ -161,10 +178,12 @@ export async function listFiles(): Promise<FileEntry[]> {
 			kind,
 			mimeType: mime,
 			url: null,
+			publicUrl: fileUuid ? publicMediaPath(kind, fileUuid) : null,
+			uuid: fileUuid,
 			folder: assignments[key] ?? null,
 			quizId: info?.quizId ?? null,
 			questionId: info?.questionId ?? null,
-			orphaned: !referenced.has(relToData)
+			orphaned: !referenced.has(fileKey(relToData, name))
 		});
 	}
 
@@ -187,10 +206,12 @@ export async function listFiles(): Promise<FileEntry[]> {
 			kind,
 			mimeType: mime,
 			url: ext.url,
+			publicUrl: null,
+			uuid: ext.id,
 			folder: assignments[key] ?? null,
 			quizId: null,
 			questionId: null,
-			orphaned: !referenced.has(ext.url)
+			orphaned: !referenced.has(mediaReferenceKey(ext.url))
 		});
 	}
 
@@ -278,7 +299,10 @@ export async function listLibraryEntries(): Promise<LibraryPickerEntry[]> {
 	return files.map((f) => ({
 		key: f.key,
 		name: f.name,
-		mediaUrl: f.source === 'external' ? (f.url as string) : `/${f.urlPath}`,
+		// Uploaded files are referenced by their public path (`/images/<uuid>`
+		// etc.); external entries keep their registered http(s) URL. Entries
+		// without a uuid filename fall back to the legacy /uploads/ path.
+		mediaUrl: f.source === 'external' ? (f.url as string) : (f.publicUrl ?? `/${f.urlPath}`),
 		kind: f.kind,
 		mimeType: f.mimeType,
 		folder: f.folder,

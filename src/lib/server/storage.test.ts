@@ -98,18 +98,53 @@ describe('storage cleanup', () => {
 			expect(existsSync(secretFile)).toBe(true);
 			rmSync(secretFile, { force: true });
 		});
+
+		it('deletes a file referenced by its public /images/<uuid> path', async () => {
+			const { deleteQuestionMedia } = await import('./storage');
+			const uuid = '123e4567-e89b-42d3-a456-426614174000';
+			const filePath = join(tempDir, 'uploads', 'quizzes', 'quiz-1', `${uuid}.png`);
+			await mkdir(join(tempDir, 'uploads', 'quizzes', 'quiz-1'), { recursive: true });
+			await writeFile(filePath, 'data');
+
+			await deleteQuestionMedia(`/images/${uuid}`);
+
+			expect(existsSync(filePath)).toBe(false);
+		});
+
+		it('ignores a public path whose kind does not match the file', async () => {
+			const { deleteQuestionMedia } = await import('./storage');
+			const uuid = '123e4567-e89b-42d3-a456-426614174001';
+			const filePath = join(tempDir, 'uploads', 'library', `${uuid}.png`);
+			await mkdir(join(tempDir, 'uploads', 'library'), { recursive: true });
+			await writeFile(filePath, 'data');
+
+			await deleteQuestionMedia(`/video/${uuid}`);
+
+			expect(existsSync(filePath)).toBe(true);
+		});
 	});
 
 	describe('getMediaPath', () => {
 		it('returns the absolute path for a media URL', async () => {
 			const { getMediaPath } = await import('./storage');
-			const mediaPath = getMediaPath('/uploads/quizzes/quiz-1/image.png');
+			const mediaPath = await getMediaPath('/uploads/quizzes/quiz-1/image.png');
 			expect(mediaPath).toBe(join(tempDir, 'uploads', 'quizzes', 'quiz-1', 'image.png'));
+		});
+
+		it('resolves public media paths by uuid', async () => {
+			const { getMediaPath } = await import('./storage');
+			const uuid = '123e4567-e89b-42d3-a456-426614174002';
+			const filePath = join(tempDir, 'uploads', 'library', `${uuid}.webp`);
+			await mkdir(join(tempDir, 'uploads', 'library'), { recursive: true });
+			await writeFile(filePath, 'data');
+
+			const mediaPath = await getMediaPath(`/images/${uuid}`);
+			expect(mediaPath).toBe(filePath);
 		});
 	});
 
 	describe('copyQuestionMedia', () => {
-		it('copies a media file and returns a new media URL', async () => {
+		it('copies a media file and returns a new public media URL', async () => {
 			const { copyQuestionMedia } = await import('./storage');
 			const srcDir = join(tempDir, 'uploads', 'quizzes', 'old-quiz');
 			await mkdir(srcDir, { recursive: true });
@@ -117,15 +152,45 @@ describe('storage cleanup', () => {
 
 			const newUrl = await copyQuestionMedia('/uploads/quizzes/old-quiz/image.png', 'new-quiz');
 
-			expect(newUrl).toMatch(/^\/uploads\/quizzes\/new-quiz\/[\w-]+\.png$/);
-			const newPath = join(tempDir, newUrl!);
+			expect(newUrl).toMatch(/^\/images\/[0-9a-f-]{36}$/);
+			const uuid = newUrl!.split('/').pop()!;
+			const newPath = join(tempDir, 'uploads', 'quizzes', 'new-quiz', `${uuid}.png`);
 			expect(existsSync(newPath)).toBe(true);
+		});
+
+		it('copies a file referenced by a public media path', async () => {
+			const { copyQuestionMedia } = await import('./storage');
+			const uuid = '123e4567-e89b-42d3-a456-426614174003';
+			const srcDir = join(tempDir, 'uploads', 'library');
+			await mkdir(srcDir, { recursive: true });
+			await writeFile(join(srcDir, `${uuid}.mp3`), 'data');
+
+			const newUrl = await copyQuestionMedia(`/sound/${uuid}`, 'new-quiz');
+
+			expect(newUrl).toMatch(/^\/sound\/[0-9a-f-]{36}$/);
+			const newUuid = newUrl!.split('/').pop()!;
+			expect(existsSync(join(tempDir, 'uploads', 'quizzes', 'new-quiz', `${newUuid}.mp3`))).toBe(
+				true
+			);
 		});
 
 		it('returns null when the source file is missing', async () => {
 			const { copyQuestionMedia } = await import('./storage');
 			const result = await copyQuestionMedia('/uploads/quizzes/missing/image.png', 'new-quiz');
 			expect(result).toBeNull();
+		});
+	});
+
+	describe('saveQuestionMedia', () => {
+		it('stores the file and returns its public media URL', async () => {
+			const { saveQuestionMedia } = await import('./storage');
+			const file = new File([new Uint8Array([1, 2, 3])], 'photo.png', { type: 'image/png' });
+
+			const mediaUrl = await saveQuestionMedia('quiz-1', file);
+
+			expect(mediaUrl).toMatch(/^\/images\/[0-9a-f-]{36}$/);
+			const uuid = mediaUrl.split('/').pop()!;
+			expect(existsSync(join(tempDir, 'uploads', 'quizzes', 'quiz-1', `${uuid}.png`))).toBe(true);
 		});
 	});
 });

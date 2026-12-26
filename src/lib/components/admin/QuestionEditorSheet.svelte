@@ -11,6 +11,7 @@
 	import { Badge } from '#lib/components/ui/badge/index.ts';
 	import { Label } from '#lib/components/ui/label/index.ts';
 	import { DEFAULT_QUESTION_SCORE, DEFAULT_WRITING_MAX_SCORE } from '#lib/constants.ts';
+	import { mediaKind } from '#lib/media.ts';
 	import {
 		Plus,
 		Trash2,
@@ -420,7 +421,7 @@
 
 	const mediaIsImage = $derived(
 		(mediaFile && mediaFile.type.startsWith('image/')) ||
-			(mediaUrl && !mediaFile && /\.(jpg|jpeg|png|gif|webp)$/i.test(mediaUrl.split(/[?#]/)[0]))
+			(mediaUrl && !mediaFile && mediaKind(mediaUrl) === 'image')
 	);
 
 	const correctAnswerValue = $derived.by(() => {
@@ -956,16 +957,16 @@
 						<div class="relative">
 							<Link class="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
 							<Input
-								type="url"
+								type="text"
 								bind:value={mediaUrlInput}
 								onchange={handleMediaUrlChange}
-								placeholder="https://example.com/image.png"
+								placeholder="https://example.com/image.png or /images/…"
 								class="pl-9"
 								aria-label="Media URL"
 							/>
 						</div>
 						<p class="text-xs text-muted-foreground">
-							Or paste a URL to use media hosted on another server.
+							Or paste a URL or library path (e.g. /images/…) to use existing media.
 						</p>
 					</div>
 				{/if}

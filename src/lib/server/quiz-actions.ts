@@ -11,6 +11,7 @@ import {
 	questionGroupUpdateSchema
 } from './validations';
 import { saveQuestionMedia, deleteQuestionMedia } from './storage';
+import { mediaReferenceKey } from '#lib/media.ts';
 
 /**
  * Delete an uploaded media file only when no other question still references
@@ -18,11 +19,13 @@ import { saveQuestionMedia, deleteQuestionMedia } from './storage';
  * to different media.
  */
 async function deleteMediaIfUnreferenced(mediaUrl: string, excludeQuestionId?: string) {
-	const refs = await db
-		.select({ id: question.id })
-		.from(question)
-		.where(eq(question.mediaUrl, mediaUrl));
-	const stillReferenced = refs.some((r) => r.id !== excludeQuestionId);
+	// Compare canonical reference keys so a file referenced via a legacy
+	// `/uploads/...` path and a public `/images/...` path counts once.
+	const key = mediaReferenceKey(mediaUrl);
+	const refs = await db.select({ id: question.id, mediaUrl: question.mediaUrl }).from(question);
+	const stillReferenced = refs.some(
+		(r) => r.id !== excludeQuestionId && r.mediaUrl && mediaReferenceKey(r.mediaUrl) === key
+	);
 	if (!stillReferenced) {
 		await deleteQuestionMedia(mediaUrl);
 	}
