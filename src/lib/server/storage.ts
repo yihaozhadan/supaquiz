@@ -69,6 +69,33 @@ export async function saveQuestionMedia(quizId: string, file: File): Promise<str
 }
 
 /**
+ * Save a file uploaded directly to the media library (not tied to a quiz).
+ *
+ * Files are stored at: `uploads/library/<fileUuid>.<ext>`
+ * The stored mediaUrl is the path relative to DATA_DIR (with leading slash).
+ */
+export async function saveLibraryMedia(file: File): Promise<string> {
+	await ensureUploadDir();
+
+	if (file.size > MAX_FILE_SIZE) {
+		throw new Error('File size exceeds 50MB limit');
+	}
+	if (!ALLOWED_MIME_TYPES.includes(file.type)) {
+		throw new Error(`File type ${file.type} is not allowed`);
+	}
+
+	const fileExt = file.name.split('.').pop() || 'bin';
+	const fileName = `${crypto.randomUUID()}.${fileExt}`;
+	const libraryDir = join(uploadsDir(), 'library');
+
+	await mkdir(libraryDir, { recursive: true });
+	const arrayBuffer = await file.arrayBuffer();
+	await writeFile(join(libraryDir, fileName), Buffer.from(arrayBuffer));
+
+	return `/uploads/library/${fileName}`;
+}
+
+/**
  * Delete a media file from disk and clean up empty parent directories.
  * Walks upward from the file's parent, removing empty directories until
  * reaching the uploads root or a non-empty directory.

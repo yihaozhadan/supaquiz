@@ -12,15 +12,16 @@ import {
 	deleteQuestionGroup
 } from '#lib/server/quiz-actions.ts';
 import { redirect, fail } from '@sveltejs/kit';
+import { listLibraryEntries } from '#lib/server/file-actions.ts';
 import type { PageServerLoad, Actions } from './$types';
 
 export const load: PageServerLoad = async ({ params }) => {
-	const quiz = await getQuizById(params.id);
+	const [quiz, library] = await Promise.all([getQuizById(params.id), listLibraryEntries()]);
 	if (!quiz) {
 		redirect(302, '/admin/quizzes');
 	}
 
-	return { quiz };
+	return { quiz, library };
 };
 
 export const actions: Actions = {

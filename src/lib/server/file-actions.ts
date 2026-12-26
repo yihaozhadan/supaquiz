@@ -6,6 +6,14 @@ import { db } from './db';
 import { quiz, question } from './db/schema';
 import { inArray } from 'drizzle-orm';
 import { EXT_TO_MIME, type FileKind } from './mime-types';
+import { mediaKind } from '../media';
+import {
+	listExternalMedia,
+	getFolderAssignments,
+	getEntryMeta,
+	uploadEntryKey,
+	externalEntryKey
+} from './media-library';
 
 // Resolved lazily so tests can point DATA_DIR at a temp dir per file.
 function dataDir(): string {
@@ -17,19 +25,30 @@ function uploadsDir(): string {
 }
 
 export interface FileEntry {
-	/** Path relative to DATA_DIR, using POSIX separators (e.g. `uploads/quizzes/<id>/...`). */
+	/** Stable client-side identity: `file:<relativePath>` or `ext:<id>`. */
+	key: string;
+	/** 'upload' = file on disk under DATA_DIR/uploads; 'external' = registered URL. */
+	source: 'upload' | 'external';
+	/** Path relative to DATA_DIR, using POSIX separators (e.g. `uploads/quizzes/<id>/...`). Empty for external entries. */
 	relativePath: string;
-	/** URL-safe path for the admin raw endpoint (without leading slash). */
+	/** URL-safe path for the admin raw endpoint (without leading slash). Empty for external entries. */
 	urlPath: string;
 	name: string;
-	/** Absolute filesystem path. */
-	absolutePath: string;
-	size: number;
+	/** Admin note attached via the library metadata, if any. */
+	note: string | null;
+	/** Absolute filesystem path. Null for external entries. */
+	absolutePath: string | null;
+	/** File size in bytes; null for external entries (unknown). */
+	size: number | null;
 	/** Last modification time (ms since epoch). */
 	uploadedAt: Date;
 	kind: FileKind;
 	/** MIME type inferred from extension. */
 	mimeType: string;
+	/** External http(s) URL; null for uploaded files. */
+	url: string | null;
+	/** User-assigned folder name, or null when the entry uses its default folder. */
+	folder: string | null;
 	/** Quiz id parsed from the upload path, if present. */
 	quizId: string | null;
 	/** Question id parsed from the upload path, if present. */
@@ -83,18 +102,22 @@ function toPosix(p: string): string {
  * Orphaned = no `question.mediaUrl` references the file's relative path.
  */
 export async function listFiles(): Promise<FileEntry[]> {
-	const [filePaths, questions] = await Promise.all([
+	const [filePaths, questions, external, assignments, entryMeta] = await Promise.all([
 		walk(uploadsDir()),
-		db.select().from(question)
+		db.select().from(question),
+		listExternalMedia(),
+		getFolderAssignments(),
+		getEntryMeta()
 	]);
 
-	// Build a set of referenced relative paths (POSIX, relative to DATA_DIR).
+	// Build a set of referenced media values: uploaded files are referenced by
+	// their DATA_DIR-relative path, external entries by their full URL.
 	const referenced = new Set<string>();
 	for (const q of questions) {
 		if (!q.mediaUrl) continue;
-		// mediaUrl is stored as `/uploads/...`; normalize to relative POSIX path.
-		const normalized = q.mediaUrl.replace(/^\/+/, '');
-		referenced.add(normalized);
+		// mediaUrl is stored as `/uploads/...` or an http(s) URL; normalize the
+		// uploads form to a relative POSIX path for comparison.
+		referenced.add(q.mediaUrl.replace(/^\/+/, ''));
 	}
 
 	const entries: FileEntry[] = [];
@@ -123,18 +146,51 @@ export async function listFiles(): Promise<FileEntry[]> {
 			continue;
 		}
 
+		const key = uploadEntryKey(relToData);
+		const meta = entryMeta[key];
 		entries.push({
+			key,
+			source: 'upload',
 			relativePath: relToData,
 			urlPath: relToData,
-			name,
+			name: meta?.name ?? name,
+			note: meta?.note ?? null,
 			absolutePath: abs,
 			size: stats.size,
 			uploadedAt: stats.mtime,
 			kind,
 			mimeType: mime,
+			url: null,
+			folder: assignments[key] ?? null,
 			quizId: info?.quizId ?? null,
 			questionId: info?.questionId ?? null,
 			orphaned: !referenced.has(relToData)
+		});
+	}
+
+	for (const ext of external) {
+		const kind = mediaKind(ext.url);
+		const extOfUrl = extOf(ext.url.split(/[?#]/)[0]);
+		const { mime } = classify(extOfUrl);
+		const key = externalEntryKey(ext.id);
+		const meta = entryMeta[key];
+		entries.push({
+			key,
+			source: 'external',
+			relativePath: '',
+			urlPath: '',
+			name: meta?.name ?? ext.name,
+			note: meta?.note ?? null,
+			absolutePath: null,
+			size: null,
+			uploadedAt: new Date(ext.createdAt),
+			kind,
+			mimeType: mime,
+			url: ext.url,
+			folder: assignments[key] ?? null,
+			quizId: null,
+			questionId: null,
+			orphaned: !referenced.has(ext.url)
 		});
 	}
 
@@ -195,6 +251,42 @@ export async function deleteFile(relativePath: string): Promise<void> {
 		}
 		dir = dirname(dir);
 	}
+}
+
+/** Entry shape consumed by the question editor's media picker. */
+export interface LibraryPickerEntry {
+	key: string;
+	name: string;
+	/** Value to store in `question.mediaUrl` when this entry is picked. */
+	mediaUrl: string;
+	kind: FileKind;
+	mimeType: string;
+	folder: string | null;
+	size: number | null;
+	uploadedAt: Date;
+	quizTitle: string | null;
+	orphaned: boolean;
+}
+
+/**
+ * List every library entry (uploads + external URLs) in a form ready for the
+ * question editor's media picker.
+ */
+export async function listLibraryEntries(): Promise<LibraryPickerEntry[]> {
+	const files = await listFiles();
+	const quizTitleMap = await getQuizTitlesFor(files);
+	return files.map((f) => ({
+		key: f.key,
+		name: f.name,
+		mediaUrl: f.source === 'external' ? (f.url as string) : `/${f.urlPath}`,
+		kind: f.kind,
+		mimeType: f.mimeType,
+		folder: f.folder,
+		size: f.size,
+		uploadedAt: f.uploadedAt,
+		quizTitle: f.quizId ? (quizTitleMap.get(f.quizId) ?? null) : null,
+		orphaned: f.orphaned
+	}));
 }
 
 /** Resolve the absolute path for a raw file request, with traversal protection. */

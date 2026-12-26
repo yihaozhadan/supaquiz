@@ -11,6 +11,22 @@ import {
 	questionGroupUpdateSchema
 } from './validations';
 import { saveQuestionMedia, deleteQuestionMedia } from './storage';
+
+/**
+ * Delete an uploaded media file only when no other question still references
+ * it. Library entries and shared uploads must survive a question switching
+ * to different media.
+ */
+async function deleteMediaIfUnreferenced(mediaUrl: string, excludeQuestionId?: string) {
+	const refs = await db
+		.select({ id: question.id })
+		.from(question)
+		.where(eq(question.mediaUrl, mediaUrl));
+	const stillReferenced = refs.some((r) => r.id !== excludeQuestionId);
+	if (!stillReferenced) {
+		await deleteQuestionMedia(mediaUrl);
+	}
+}
 import { getEffectiveStatus, validateSchedule } from '#lib/quiz-status.ts';
 import { MAX_QUESTIONS_PER_QUIZ, MAX_QUESTION_GROUPS_PER_QUIZ } from '#lib/constants.ts';
 
@@ -774,7 +790,7 @@ export async function updateQuestion(formData: FormData) {
 	// Handle media replacement / removal
 	if (removeMedia) {
 		if (previousMediaUrl) {
-			await deleteQuestionMedia(previousMediaUrl);
+			await deleteMediaIfUnreferenced(previousMediaUrl, id);
 		}
 		const cleared = await db
 			.update(question)
@@ -787,7 +803,7 @@ export async function updateQuestion(formData: FormData) {
 	if (mediaFile && mediaFile.size > 0 && mediaFile.name) {
 		try {
 			if (previousMediaUrl) {
-				await deleteQuestionMedia(previousMediaUrl);
+				await deleteMediaIfUnreferenced(previousMediaUrl, id);
 			}
 			const targetQuizId = quizId || updatedQuestion[0].quizId;
 			const mediaUrl = await saveQuestionMedia(targetQuizId, mediaFile);
@@ -813,7 +829,7 @@ export async function updateQuestion(formData: FormData) {
 		updateData.mediaUrl !== previousMediaUrl &&
 		previousMediaUrl
 	) {
-		await deleteQuestionMedia(previousMediaUrl);
+		await deleteMediaIfUnreferenced(previousMediaUrl, id);
 	}
 
 	return { success: true, question: updatedQuestion[0] };

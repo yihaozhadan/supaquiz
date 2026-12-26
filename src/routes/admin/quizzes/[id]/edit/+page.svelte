@@ -1938,4 +1938,5 @@
 	orderIndex={quiz.questions.length}
 	groups={quiz.groups ?? []}
 	composites={compositeOptions}
+	library={data.library}
 />
