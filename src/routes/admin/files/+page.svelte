@@ -30,6 +30,7 @@
 		Link2,
 		Pencil,
 		Upload,
+		X,
 		ArrowUp,
 		ArrowDown
 	} from '@lucide/svelte';
@@ -275,6 +276,16 @@
 		uploadFolder = '';
 		uploadDialogOpen = true;
 	}
+
+	let previewFile = $state<FileItem | null>(null);
+
+	function isPreviewable(f: FileItem): boolean {
+		return f.kind === 'image' || f.kind === 'video' || f.kind === 'audio';
+	}
+
+	function openPreview(file: FileItem) {
+		if (isPreviewable(file)) previewFile = file;
+	}
 </script>
 
 <PageHeader
@@ -470,8 +481,15 @@
 					{file.orphaned ? 'ring-1 ring-amber-300 dark:ring-amber-700' : ''}"
 			>
 				<!-- Preview area -->
-				<div
-					class="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-muted"
+				<button
+					type="button"
+					class="relative flex aspect-video w-full items-center justify-center overflow-hidden bg-muted {isPreviewable(
+						file
+					)
+						? 'cursor-zoom-in'
+						: 'cursor-default'}"
+					onclick={() => openPreview(file)}
+					aria-label={isPreviewable(file) ? `Preview ${file.name}` : undefined}
 				>
 					{#if file.kind === 'image'}
 						<img
@@ -481,10 +499,10 @@
 							class="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
 						/>
 					{:else}
-						<div class="flex flex-col items-center gap-2 py-6 text-muted-foreground">
+						<span class="flex flex-col items-center gap-2 py-6 text-muted-foreground">
 							<Icon class="size-10" />
 							<span class="text-xs tracking-wide uppercase">{kindLabels[file.kind]}</span>
-						</div>
+						</span>
 					{/if}
 
 					{#if file.orphaned}
@@ -506,7 +524,7 @@
 							External
 						</span>
 					{/if}
-				</div>
+				</button>
 
 				<!-- File info -->
 				<div class="space-y-1 p-3">
@@ -597,16 +615,14 @@
 								{file.note}
 							</p>
 						{/if}
-						{#if file.kind === 'image'}
-							<!-- previewUrl is a dynamic upload/external URL, not an app route -->
-							<a
-								href={previewUrl(file)}
-								target="_blank"
-								rel="external noopener"
-								class="text-xs text-muted-foreground transition-colors hover:text-primary"
+						{#if isPreviewable(file)}
+							<button
+								type="button"
+								class="cursor-pointer text-xs text-muted-foreground transition-colors hover:text-primary"
+								onclick={() => openPreview(file)}
 							>
-								View image
-							</a>
+								Preview
+							</button>
 						{/if}
 					</div>
 				</div>
@@ -955,6 +971,69 @@
 					<Button type="submit" class="cursor-pointer">Add URL</Button>
 				</div>
 			</form>
+		</div>
+	</div>
+{/if}
+
+<!-- Media preview dialog -->
+{#if previewFile}
+	<div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+		<div
+			class="absolute inset-0 bg-black/70"
+			onclick={() => (previewFile = null)}
+			onkeydown={(e) => e.key === 'Escape' && (previewFile = null)}
+			role="button"
+			tabindex="-1"
+			aria-label="Close preview"
+		></div>
+		<div
+			class="relative w-full max-w-4xl rounded-lg border border-border bg-background p-4 shadow-lg"
+			role="dialog"
+			aria-modal="true"
+			aria-labelledby="preview-dialog-title"
+		>
+			<div class="mb-3 flex items-center justify-between gap-4">
+				<div class="min-w-0">
+					<h2 id="preview-dialog-title" class="truncate text-sm font-semibold text-foreground">
+						{previewFile.name}
+					</h2>
+					{#if previewFile.source === 'external'}
+						<p class="truncate text-xs text-muted-foreground" title={previewFile.url ?? ''}>
+							{previewFile.url}
+						</p>
+					{/if}
+				</div>
+				<Button
+					variant="ghost"
+					size="icon-sm"
+					class="cursor-pointer"
+					onclick={() => (previewFile = null)}
+					aria-label="Close preview"
+				>
+					<X class="size-4" />
+				</Button>
+			</div>
+			{#if previewFile.kind === 'image'}
+				<img
+					src={previewUrl(previewFile)}
+					alt={previewFile.name}
+					class="mx-auto max-h-[75vh] max-w-full rounded-md object-contain"
+				/>
+			{:else if previewFile.kind === 'video'}
+				<!-- previewUrl is a dynamic upload/external URL, not an app route -->
+				<!-- svelte-ignore a11y_media_has_caption -->
+				<video
+					src={previewUrl(previewFile)}
+					controls
+					class="mx-auto max-h-[75vh] max-w-full rounded-md bg-black"
+				></video>
+			{:else}
+				<div class="flex flex-col items-center gap-4 py-8">
+					<FileAudio class="size-12 text-muted-foreground" />
+					<!-- previewUrl is a dynamic upload/external URL, not an app route -->
+					<audio src={previewUrl(previewFile)} controls class="w-full max-w-lg"></audio>
+				</div>
+			{/if}
 		</div>
 	</div>
 {/if}
